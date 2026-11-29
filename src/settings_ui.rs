@@ -725,7 +725,7 @@ impl SettingsApp {
                 RichText::new(format!("CHORIZONES {}", env!("CARGO_PKG_VERSION")))
                     .font(egui::FontId::new(16.0, px::silk())),
             );
-            ui.label("Lightweight, portable window zone manager for Windows.");
+            ui.label("A lightweight, portable and standalone alternative to FancyZones.");
             ui.label("Made by Tom Berczeller.");
             ui.hyperlink("https://github.com/berczeller/ChoriZones");
         });

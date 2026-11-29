@@ -2,7 +2,7 @@
 name = "chorizones"
 version = "0.1.0"
 edition = "2024"
-description = "Lightweight, portable window zone manager for Windows with freeform zones and per-app position memory"
+description = "A lightweight, portable and standalone alternative to FancyZones."
 license = "MIT"
 repository = "https://github.com/berczeller/ChoriZones"
 readme = "README.md"

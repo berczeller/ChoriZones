@@ -2,13 +2,13 @@
 
 # ChoriZones
 
-### Freeform window zones and per-app position memory for Windows, in one small portable exe.
+### A lightweight, portable and standalone alternative to FancyZones.
 
 ![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-1a9fff?style=flat-square) ![Language](https://img.shields.io/badge/Rust-2024-c4a7ff?style=flat-square) ![Version](https://img.shields.io/badge/version-0.1.0-ffc36b?style=flat-square) ![License](https://img.shields.io/badge/license-MIT-6fd6a0?style=flat-square)
 
 ---
 
-ChoriZones is a standalone alternative to FancyZones. Drag a window and it snaps into a zone. Zones aren't picked from a list of templates: you grab their edges and shape them on screen, and edges step through screen fractions and aspect ratios so a zone lands on exactly 16:9 or one third of the screen without fiddling. It also remembers where each app, and each File Explorer folder, was last placed. It doesn't need PowerToys, and it sits at 0% CPU while idle.
+Drag a window and it snaps into a zone. Zones aren't picked from a list of templates: you grab their edges and shape them on screen, and edges step through screen fractions and aspect ratios so a zone lands on exactly 16:9 or one third of the screen without fiddling. It also remembers where each app, and each File Explorer folder, was last placed. It doesn't need PowerToys, and it sits at 0% CPU while idle.
 
 ## Features
 

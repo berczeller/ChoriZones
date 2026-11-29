@@ -1,0 +1,16 @@
+# Build output
+/target/
+release/
+
+# Editors and OS files
+.vs/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Local files
+.env
+*.log
+*.json.broken

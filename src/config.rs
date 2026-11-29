@@ -1,0 +1,494 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub const CONFIG_FILE: &str = "ChoriZones.json";
+pub const POSITIONS_FILE: &str = "positions.json";
+const CONFIG_VERSION: u32 = 3;
+
+/// A config file without a version number predates versioning.
+fn legacy_version() -> u32 {
+    1
+}
+
+/// A zone in normalized coordinates (0..1) relative to a monitor's work area.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Zone {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl Zone {
+    pub fn new(x: f64, y: f64, w: f64, h: f64) -> Self {
+        Self { x, y, w, h }
+    }
+    pub fn right(&self) -> f64 {
+        self.x + self.w
+    }
+    pub fn bottom(&self) -> f64 {
+        self.y + self.h
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Layout {
+    pub id: u32,
+    pub name: String,
+    pub zones: Vec<Zone>,
+}
+
+impl Layout {
+    /// Three columns with a wider middle: 25% / 50% / 25%. On a 32:9 screen the middle
+    /// column is exactly 16:9.
+    pub fn starter(id: u32, name: String) -> Self {
+        Self {
+            id,
+            name,
+            zones: vec![
+                Zone::new(0.0, 0.0, 0.25, 1.0),
+                Zone::new(0.25, 0.0, 0.5, 1.0),
+                Zone::new(0.75, 0.0, 0.25, 1.0),
+            ],
+        }
+    }
+
+    /// The equal-thirds starter layout of versions before 0.1.0 shipped.
+    fn old_starter_zones() -> Vec<Zone> {
+        let third = 1.0 / 3.0;
+        vec![
+            Zone::new(0.0, 0.0, third, 1.0),
+            Zone::new(third, 0.0, third, 1.0),
+            Zone::new(2.0 * third, 0.0, 1.0 - 2.0 * third, 1.0),
+        ]
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModKey {
+    Shift,
+    Ctrl,
+    Alt,
+}
+
+impl ModKey {
+    pub fn label(self) -> &'static str {
+        match self {
+            ModKey::Shift => "Shift",
+            ModKey::Ctrl => "Ctrl",
+            ModKey::Alt => "Alt",
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    pub paused: bool,
+    /// Gap between zones and around the screen edge, in pixels at 100% scaling.
+    pub spacing: i32,
+    /// How far (pixels at 100%) the cursor may be from a zone and still highlight it.
+    pub highlight_distance: i32,
+    pub show_aspect_indicator: bool,
+    pub show_zone_numbers: bool,
+    pub free_drop_key: ModKey,
+    pub span_key: ModKey,
+    pub free_resize_key: ModKey,
+    pub step_aside_for_windows_snap: bool,
+    /// Width (pixels at 100%) of the screen-edge strips left to Windows snapping.
+    pub step_aside_strip: i32,
+    pub ratio_steps_all_windows: bool,
+    pub linked_resize: bool,
+    pub restore_size_on_unsnap: bool,
+    pub ratios: Vec<String>,
+    /// Denominators for screen fraction steps: 2 gives halves, 3 thirds, and so on.
+    pub fractions: Vec<u32>,
+    pub remember_positions: bool,
+    pub restore_new_windows: bool,
+    pub remember_explorer_folders: bool,
+    pub excluded_apps: Vec<String>,
+    pub zone_color: String,
+    pub highlight_color: String,
+    pub overlay_opacity: u8,
+    /// Square corners and no border on snapped windows, so nothing shows between them.
+    pub seamless: Seamless,
+    /// Give windows snapped with Windows' own Snap Layouts the same spacing and corners.
+    pub apply_to_windows_snap: bool,
+    /// Fades, the gliding highlight and the landing pulse.
+    pub animations: bool,
+    pub updates: UpdateMode,
+    /// Overlay and editor colors follow the Windows accent color and light/dark mode.
+    pub use_system_colors: bool,
+    /// Whether launch-at-startup was switched on once by default (later choices win).
+    pub startup_initialized: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seamless {
+    /// Square corners only when spacing is 0, where rounded corners leave gaps.
+    Auto,
+    Always,
+    Never,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateMode {
+    Off,
+    Notify,
+    Auto,
+}
+
+const OLD_DEFAULT_RATIOS: [&str; 7] = ["1:1", "4:3", "3:2", "16:10", "16:9", "21:9", "32:9"];
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            paused: false,
+            spacing: 0,
+            highlight_distance: 40,
+            show_aspect_indicator: true,
+            show_zone_numbers: true,
+            free_drop_key: ModKey::Shift,
+            span_key: ModKey::Ctrl,
+            free_resize_key: ModKey::Alt,
+            step_aside_for_windows_snap: true,
+            step_aside_strip: 12,
+            ratio_steps_all_windows: false,
+            linked_resize: true,
+            restore_size_on_unsnap: true,
+            ratios: ["1:1", "4:3", "16:9", "21:9"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            fractions: vec![2, 3],
+            remember_positions: true,
+            restore_new_windows: true,
+            remember_explorer_folders: true,
+            excluded_apps: Vec::new(),
+            zone_color: "#2b2f36".into(),
+            highlight_color: "#d9573b".into(),
+            overlay_opacity: 50,
+            seamless: Seamless::Always,
+            apply_to_windows_snap: true,
+            animations: true,
+            updates: UpdateMode::Auto,
+            use_system_colors: true,
+            startup_initialized: false,
+        }
+    }
+}
+
+impl Settings {
+    /// Parsed aspect ratios (width / height), skipping entries that don't parse.
+    pub fn ratio_values(&self) -> Vec<(String, f64)> {
+        self.ratios
+            .iter()
+            .filter_map(|s| parse_ratio(s).map(|r| (s.trim().to_string(), r)))
+            .collect()
+    }
+
+    /// Screen fractions from the configured denominators, deduplicated and sorted.
+    pub fn fraction_values(&self) -> Vec<f64> {
+        let mut out: Vec<f64> = Vec::new();
+        for &n in &self.fractions {
+            if !(2..=12).contains(&n) {
+                continue;
+            }
+            for k in 1..n {
+                let f = k as f64 / n as f64;
+                if !out.iter().any(|v| (v - f).abs() < 1e-6) {
+                    out.push(f);
+                }
+            }
+        }
+        out.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        out
+    }
+
+    pub fn is_excluded(&self, exe_name: &str) -> bool {
+        self.excluded_apps
+            .iter()
+            .any(|e| !e.trim().is_empty() && e.trim().eq_ignore_ascii_case(exe_name))
+    }
+}
+
+pub fn parse_ratio(s: &str) -> Option<f64> {
+    let (a, b) = s.trim().split_once(':')?;
+    let a: f64 = a.trim().parse().ok()?;
+    let b: f64 = b.trim().parse().ok()?;
+    let r = a / b;
+    (a > 0.0 && b > 0.0 && r.is_finite() && (0.05..=20.0).contains(&r)).then_some(r)
+}
+
+pub fn parse_color(s: &str) -> Option<(u8, u8, u8)> {
+    let h = s.trim().trim_start_matches('#');
+    if h.len() != 6 {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some(((v >> 16) as u8, (v >> 8) as u8, v as u8))
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Config {
+    #[serde(default = "legacy_version")]
+    pub version: u32,
+    pub settings: Settings,
+    pub layouts: Vec<Layout>,
+    /// Monitor key (device name plus resolution) to the layout id shown on it.
+    pub monitor_layouts: BTreeMap<String, u32>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            version: CONFIG_VERSION,
+            settings: Settings::default(),
+            layouts: Vec::new(),
+            monitor_layouts: BTreeMap::new(),
+        }
+    }
+}
+
+impl Config {
+    /// Brings older config files up to date. Only values the user never changed are
+    /// replaced, so custom choices survive.
+    pub fn migrate(&mut self) {
+        if self.version < 3 {
+            // 0.1.0 defaults: no spacing, square corners, softer overlay, wider middle column.
+            let s = &mut self.settings;
+            if s.overlay_opacity == 70 {
+                s.overlay_opacity = 50;
+            }
+            if s.seamless == Seamless::Auto {
+                s.seamless = Seamless::Always;
+            }
+            if s.spacing == 8 {
+                s.spacing = 0;
+            }
+            for l in &mut self.layouts {
+                if l.zones == Layout::old_starter_zones() {
+                    l.zones = Layout::starter(0, String::new()).zones;
+                }
+            }
+        }
+        if self.version < 2 {
+            let s = &mut self.settings;
+            if s.ratios.iter().map(String::as_str).eq(OLD_DEFAULT_RATIOS) {
+                s.ratios = Settings::default().ratios;
+            }
+            if s.fractions == [2, 3, 4] {
+                s.fractions = Settings::default().fractions;
+            }
+        }
+        self.version = CONFIG_VERSION;
+    }
+
+    pub fn layout(&self, id: u32) -> Option<&Layout> {
+        self.layouts.iter().find(|l| l.id == id)
+    }
+
+    pub fn layout_mut(&mut self, id: u32) -> Option<&mut Layout> {
+        self.layouts.iter_mut().find(|l| l.id == id)
+    }
+
+    pub fn next_layout_id(&self) -> u32 {
+        self.layouts.iter().map(|l| l.id).max().unwrap_or(0) + 1
+    }
+
+    /// The layout for a monitor, creating a starter layout the first time a monitor shows up.
+    /// Returns true in the second value when the config changed.
+    pub fn ensure_monitor_layout(&mut self, monitor_key: &str, display_name: &str) -> (u32, bool) {
+        if let Some(&id) = self.monitor_layouts.get(monitor_key)
+            && self.layout(id).is_some()
+        {
+            return (id, false);
+        }
+        let id = self.next_layout_id();
+        self.layouts
+            .push(Layout::starter(id, display_name.to_string()));
+        self.monitor_layouts.insert(monitor_key.to_string(), id);
+        (id, true)
+    }
+
+    pub fn load(path: &Path) -> Config {
+        match fs::read_to_string(path) {
+            Ok(text) => match serde_json::from_str::<Config>(strip_bom(&text)) {
+                Ok(mut c) => {
+                    c.migrate();
+                    c
+                }
+                Err(_) => {
+                    // Keep the broken file around instead of silently overwriting it.
+                    let _ = fs::copy(path, path.with_extension("json.broken"));
+                    Config::default()
+                }
+            },
+            Err(_) => Config::default(),
+        }
+    }
+
+    /// Like `load`, but reports a file that exists and can't be read or parsed instead of
+    /// falling back to defaults. A missing file is still a fresh default config.
+    pub fn try_load(path: &Path) -> Result<Config, String> {
+        match fs::read_to_string(path) {
+            Ok(text) => {
+                let mut c: Config =
+                    serde_json::from_str(strip_bom(&text)).map_err(|e| e.to_string())?;
+                c.migrate();
+                Ok(c)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        write_atomic(path, &serde_json::to_string_pretty(self)?)
+    }
+}
+
+/// Editors like PowerShell 5 save UTF-8 with a byte order mark, which JSON parsers reject.
+pub fn strip_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
+pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    // One temp file per process: the settings window and the background process can
+    // save at the same moment.
+    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, path)
+}
+
+pub fn exe_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Portable mode when a file named `portable` (or `portable.txt`) sits next to the exe.
+pub fn is_portable() -> bool {
+    let d = exe_dir();
+    d.join("portable").exists() || d.join("portable.txt").exists()
+}
+
+pub fn data_dir() -> PathBuf {
+    if is_portable() {
+        return exe_dir();
+    }
+    match std::env::var_os("APPDATA") {
+        Some(appdata) => PathBuf::from(appdata).join("ChoriZones"),
+        None => exe_dir(),
+    }
+}
+
+pub fn config_path() -> PathBuf {
+    data_dir().join(CONFIG_FILE)
+}
+
+pub fn positions_path() -> PathBuf {
+    data_dir().join(POSITIONS_FILE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_ratios_and_fractions() {
+        assert!((parse_ratio("16:9").unwrap() - 16.0 / 9.0).abs() < 1e-9);
+        assert_eq!(parse_ratio("16/9"), None);
+        assert_eq!(parse_ratio("inf:1"), None);
+        assert_eq!(parse_ratio("1:0"), None);
+        let s = Settings::default();
+        let f = s.fraction_values();
+        assert_eq!(f.len(), 3); // 1/3, 1/2, 2/3
+        assert!((f[1] - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn old_configs_get_defaults() {
+        let c: Config = serde_json::from_str(r#"{"settings":{"spacing":4}}"#).unwrap();
+        assert_eq!(c.settings.spacing, 4);
+        assert_eq!(c.settings.highlight_distance, 40);
+    }
+
+    #[test]
+    fn migration_trims_untouched_default_ratios_only() {
+        let old = r#"{"version":1,"settings":{"ratios":["1:1","4:3","3:2","16:10","16:9","21:9","32:9"],"fractions":[2,3,4]}}"#;
+        let mut c: Config = serde_json::from_str(old).unwrap();
+        c.migrate();
+        assert_eq!(c.settings.ratios, Settings::default().ratios);
+        assert_eq!(c.settings.fractions, vec![2, 3]);
+        let custom = r#"{"version":1,"settings":{"ratios":["5:4"],"fractions":[2,3,4]}}"#;
+        let mut c: Config = serde_json::from_str(custom).unwrap();
+        c.migrate();
+        assert_eq!(c.settings.ratios, vec!["5:4".to_string()]);
+        assert_eq!(c.version, CONFIG_VERSION);
+    }
+
+    #[test]
+    fn migration_moves_untouched_values_to_the_new_defaults() {
+        let mut c = Config {
+            version: 2,
+            ..Config::default()
+        };
+        c.settings.overlay_opacity = 70;
+        c.settings.seamless = Seamless::Auto;
+        c.settings.spacing = 8;
+        c.layouts.push(Layout {
+            id: 1,
+            name: "A".into(),
+            zones: Layout::old_starter_zones(),
+        });
+        c.layouts.push(Layout {
+            id: 2,
+            name: "B".into(),
+            zones: vec![Zone::new(0.0, 0.0, 1.0, 1.0)],
+        });
+        c.migrate();
+        assert_eq!(c.settings.overlay_opacity, 50);
+        assert_eq!(c.settings.seamless, Seamless::Always);
+        assert_eq!(c.settings.spacing, 0);
+        assert_eq!(c.layouts[0].zones, Layout::starter(0, String::new()).zones);
+        assert_eq!(c.layouts[1].zones.len(), 1);
+    }
+
+    #[test]
+    fn try_load_reports_broken_files_but_not_missing_ones() {
+        let dir = std::env::temp_dir().join(format!("cz_test_{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let missing = dir.join("missing.json");
+        assert!(Config::try_load(&missing).is_ok());
+        let broken = dir.join("broken.json");
+        fs::write(&broken, "{ not json").unwrap();
+        assert!(Config::try_load(&broken).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn accepts_a_byte_order_mark() {
+        let c: Config =
+            serde_json::from_str(strip_bom("\u{feff}{\"settings\":{\"spacing\":3}}")).unwrap();
+        assert_eq!(c.settings.spacing, 3);
+    }
+
+    #[test]
+    fn monitor_gets_starter_layout_once() {
+        let mut c = Config::default();
+        let (a, changed) = c.ensure_monitor_layout("DISPLAY1_1920x1080", "Display 1");
+        assert!(changed);
+        let (b, changed) = c.ensure_monitor_layout("DISPLAY1_1920x1080", "Display 1");
+        assert!(!changed);
+        assert_eq!(a, b);
+        assert_eq!(c.layout(a).unwrap().zones.len(), 3);
+    }
+}

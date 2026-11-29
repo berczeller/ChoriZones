@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.0] - 2026-11-29
 
 ### Added
 - Drag-to-snap with zone highlighting, `Ctrl` to span zones and `Shift` to drop freely
@@ -25,3 +25,5 @@ All notable changes to this project are documented here. The format is based on
 - Automatic updates from GitHub releases, verified against SHA256SUMS.txt
 - Pixel-styled settings window with Pixelify Sans and Silkscreen, in the Windows accent color
 - Settings window, launch at startup, portable mode and pause from the tray
+
+[0.1.0]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.0

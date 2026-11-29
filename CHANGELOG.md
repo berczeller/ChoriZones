@@ -7,23 +7,23 @@ All notable changes to this project are documented here. The format is based on
 ## [0.1.0] - 2026-11-29
 
 ### Added
-- Drag-to-snap with zone highlighting, `Ctrl` to span zones and `Shift` to drop freely
-- Freeform zone editor with ratio steps, split, merge, delete, move and undo
-- Aspect ratio and size indicator while snapping, resizing and editing
-- Linked resizing of neighbouring snapped windows
-- Position memory per app and per File Explorer folder, per monitor setup
-- Saved layouts per monitor, switchable from the tray menu
-- Steps aside at the screen edges Windows uses for its own snapping
-- Square corners on snapped windows, with the border painted in the window's own color so no desktop shows between them
-- Windows snapped with Snap Layouts, edge snapping or Snap Assist get ChoriZones spacing and corners
-- Fade, gliding highlight, landing pulse, and an edge highlight with the ratio while resizing
-- Settings apply as you change them, with Revert and Defaults
-- Colors follow the Windows accent color and light or dark mode, or custom colors
-- Spacing can go below zero to overlap windows
-- Starter layout of three columns at 25% / 50% / 25%
-- Launch at Windows startup on by default
-- Automatic updates from GitHub releases, verified against SHA256SUMS.txt
-- Pixel-styled settings window with Pixelify Sans and Silkscreen, in the Windows accent color
-- Settings window, launch at startup, portable mode and pause from the tray
+- Drag-to-snap with zone highlighting, `Ctrl` to span zones and `Shift` to drop freely.
+- Freeform zone editor with ratio steps, split, merge, delete, move and undo.
+- Aspect ratio and size indicator while snapping, resizing and editing.
+- Linked resizing of neighbouring snapped windows.
+- Position memory per app and per File Explorer folder, per monitor setup.
+- Saved layouts per monitor, switchable from the tray menu.
+- Steps aside at the screen edges Windows uses for its own snapping.
+- Square corners on snapped windows, with the border painted in the window's own color so no desktop shows between them.
+- ChoriZones spacing and corners for windows snapped with Snap Layouts, edge snapping or Snap Assist.
+- Fade, gliding highlight, landing pulse, and an edge highlight with the ratio while resizing.
+- Settings apply as you change them, with Revert and Defaults.
+- Colors follow the Windows accent color and light or dark mode, or custom colors.
+- Spacing can go below zero to overlap windows.
+- Starter layout of three columns at 25% / 50% / 25%.
+- Launch at Windows startup, on by default.
+- Automatic updates from GitHub releases, verified against `SHA256SUMS.txt`.
+- Pixel-styled settings window with Pixelify Sans and Silkscreen, in the Windows accent color.
+- Settings window, launch at startup, portable mode and pause from the tray.
 
 [0.1.0]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.0

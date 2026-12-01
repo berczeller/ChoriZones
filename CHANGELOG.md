@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-01
+
+### Fixed
+- Zones show above other app windows again; they were hidden behind them and only visible over the desktop.
+- Discord and other apps that update themselves keep their remembered position after an update.
+- Windows that come back from the tray, or that move themselves right after opening, return to their remembered spot.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added
@@ -26,4 +33,5 @@ All notable changes to this project are documented here. The format is based on
 - Pixel-styled settings window with Pixelify Sans and Silkscreen, in the Windows accent color.
 - Settings window, launch at startup, portable mode and pause from the tray.
 
+[0.1.1]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.1
 [0.1.0]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.0

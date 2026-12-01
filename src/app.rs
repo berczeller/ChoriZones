@@ -91,6 +91,8 @@ struct DragState {
 
 enum Task {
     Restore(isize),
+    /// Puts a just-restored window back if the app moved it on its own.
+    Guard(isize),
     /// Match the border to the window's background once it has repainted.
     TuneBorder(isize),
     /// A window Windows snapped itself: give it ChoriZones spacing and corners.
@@ -115,7 +117,10 @@ struct App {
     store: PositionStore,
     store_dirty: bool,
     tasks: Vec<(Instant, Task)>,
-    seen: HashSet<isize>,
+    /// When each window was last shown, to skip repeated show events.
+    seen: HashMap<isize, Instant>,
+    /// Recently restored windows and where they belong, until the deadline.
+    guards: HashMap<isize, (Rect, Instant)>,
     pending_restore: HashSet<isize>,
     last_foreground: isize,
     hooks: Vec<HWINEVENTHOOK>,
@@ -262,7 +267,8 @@ pub fn run(updated: bool) {
         store: PositionStore::load(&config::positions_path()),
         store_dirty: false,
         tasks: Vec::new(),
-        seen: HashSet::new(),
+        seen: HashMap::new(),
+        guards: HashMap::new(),
         pending_restore: HashSet::new(),
         last_foreground: hwnd_key(unsafe { GetForegroundWindow() }),
         hooks: Vec::new(),
@@ -538,6 +544,7 @@ impl App {
             EVENT_OBJECT_DESTROY => {
                 let k = hwnd_key(hwnd);
                 self.seen.remove(&k);
+                self.guards.remove(&k);
                 self.snapped.remove(&k);
                 self.pending_restore.remove(&k);
             }
@@ -570,10 +577,17 @@ impl App {
             return;
         }
         let k = hwnd_key(hwnd);
-        if self.seen.contains(&k) || !win::is_manageable(hwnd) {
+        // Windows that hide to the tray (Discord, for example) are shown again later as the
+        // same window, so a show restores again; only bursts of show events are skipped.
+        if self
+            .seen
+            .get(&k)
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
+            || !win::is_manageable(hwnd)
+        {
             return;
         }
-        self.seen.insert(k);
+        self.seen.insert(k, Instant::now());
         self.pending_restore.insert(k);
         // Explorer fills in the folder a little later than other apps finish their layout.
         let delay = if win::class_name(hwnd) == "CabinetWClass" {
@@ -593,6 +607,7 @@ impl App {
         for (_, task) in due {
             match task {
                 Task::Restore(k) => self.restore(hwnd_from(k)),
+                Task::Guard(k) => self.guard(k),
                 Task::TuneBorder(k) => {
                     let h = hwnd_from(k);
                     if self.snapped.contains_key(&k)
@@ -624,6 +639,7 @@ impl App {
         if memory::excluded(hwnd, self.settings()) {
             return;
         }
+        self.guards.remove(&hwnd_key(hwnd));
         let Some(start_rect) = win::visible_rect(hwnd) else {
             return;
         };
@@ -1240,7 +1256,15 @@ impl App {
         let Some(key) = memory::window_key(hwnd, self.settings()) else {
             return;
         };
-        let Some(entry) = self.store.get(&key, &self.fingerprint).cloned() else {
+        let entry = self
+            .store
+            .get(&key, &self.fingerprint)
+            .cloned()
+            .or_else(|| {
+                let old = memory::legacy_key(hwnd, self.settings())?;
+                self.store.get(&old, &self.fingerprint).cloned()
+            });
+        let Some(entry) = entry else {
             return;
         };
         let Some(mi) = self.mon_index_by_key(&entry.monitor) else {
@@ -1255,16 +1279,53 @@ impl App {
             && entry.zones.iter().all(|&i| i < zones.len())
         {
             self.snap_to(hwnd, mi, entry.zones.clone(), None);
+            self.start_guard(hwnd);
             return;
         }
         let target = geom::zone_to_px_raw(&entry.rect, m.work);
         win::set_visible_rect(hwnd, target);
         if !entry.maximized {
             self.adopt_if_in_zone(hwnd);
+            self.start_guard(hwnd);
         }
         if entry.maximized {
             unsafe {
                 let _ = ShowWindow(hwnd, SW_MAXIMIZE);
+            }
+        }
+    }
+
+    /// Some apps (Electron apps like Discord, among others) apply their own saved bounds a
+    /// moment after their window appears, undoing the restore. For a few seconds, put the
+    /// window back if it moves without the user dragging it.
+    fn start_guard(&mut self, hwnd: HWND) {
+        let Some(r) = win::visible_rect(hwnd) else {
+            return;
+        };
+        let k = hwnd_key(hwnd);
+        self.guards
+            .insert(k, (r, Instant::now() + Duration::from_millis(3200)));
+        for ms in [500, 1200, 2000, 3000] {
+            self.schedule(Duration::from_millis(ms), Task::Guard(k));
+        }
+    }
+
+    fn guard(&mut self, k: isize) {
+        let Some(&(target, until)) = self.guards.get(&k) else {
+            return;
+        };
+        if Instant::now() > until {
+            self.guards.remove(&k);
+            return;
+        }
+        let h = hwnd_from(k);
+        if !win::is_window(h) || win::is_zoomed(h) || win::is_iconic(h) {
+            return;
+        }
+        if win::visible_rect(h).is_some_and(|r| !geom::rects_close(r, target, 3)) {
+            win::set_visible_rect(h, target);
+            if self.snapped.contains_key(&k) {
+                self.apply_look(h);
             }
         }
     }

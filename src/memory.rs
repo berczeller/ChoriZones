@@ -110,7 +110,42 @@ pub fn window_key(hwnd: HWND, settings: &Settings) -> Option<String> {
             return Some(format!("folder-title:{}", title.to_lowercase()));
         }
     }
-    Some(format!("app:{}|{}", path.to_lowercase(), class))
+    Some(format!("app:{}|{}", normalize_app_path(&path), class))
+}
+
+/// The key older versions used (the full exe path), so positions saved before the
+/// version-free keys still restore. None when it is the same as the new key.
+pub fn legacy_key(hwnd: HWND, settings: &Settings) -> Option<String> {
+    let path = win::process_path(hwnd)?;
+    if settings.is_excluded(exe_name(&path)) {
+        return None;
+    }
+    let class = win::class_name(hwnd);
+    let old = format!("app:{}|{}", path.to_lowercase(), class);
+    let new = format!("app:{}|{}", normalize_app_path(&path), class);
+    (old != new).then_some(old)
+}
+
+/// Lower-case exe path with version folders replaced by `*`. Apps that update themselves
+/// (Discord, Slack, Teams...) install each version into a new folder like `app-1.0.9182`,
+/// which would otherwise make every update look like a brand-new app.
+pub fn normalize_app_path(path: &str) -> String {
+    let lower = path.to_lowercase();
+    let mut parts: Vec<&str> = lower.split(['\\', '/']).collect();
+    let last = parts.len().saturating_sub(1);
+    for (i, part) in parts.iter_mut().enumerate() {
+        if i != last && is_version_folder(part) {
+            *part = "*";
+        }
+    }
+    parts.join("\\")
+}
+
+fn is_version_folder(seg: &str) -> bool {
+    let core = seg.trim_start_matches(|c: char| c.is_ascii_alphabetic() || c == '-' || c == '_');
+    core.contains('.')
+        && core.starts_with(|c: char| c.is_ascii_digit())
+        && core.chars().all(|c| c.is_ascii_digit() || c == '.')
 }
 
 pub fn excluded(hwnd: HWND, settings: &Settings) -> bool {
@@ -191,6 +226,31 @@ mod tests {
         assert_eq!(
             file_url_to_path("file:///E:/Proyectos/Se%C3%B1al").as_deref(),
             Some(r"E:\Proyectos\Señal")
+        );
+    }
+
+    #[test]
+    fn version_folders_are_ignored() {
+        assert_eq!(
+            normalize_app_path(r"D:\Apps\Discord\app-1.0.9182\Discord.exe"),
+            r"d:\apps\discord\*\discord.exe"
+        );
+        assert_eq!(
+            normalize_app_path(r"D:\Apps\Discord\app-1.0.9190\Discord.exe"),
+            normalize_app_path(r"D:\Apps\Discord\app-1.0.9182\Discord.exe")
+        );
+        assert_eq!(
+            normalize_app_path(r"C:\Apps\Tool\2.4.1\tool.exe"),
+            r"c:\apps\tool\*\tool.exe"
+        );
+        // Ordinary folders, even with digits, stay as they are.
+        assert_eq!(
+            normalize_app_path(r"C:\Program Files\7-Zip\7zFM.exe"),
+            r"c:\program files\7-zip\7zfm.exe"
+        );
+        assert_eq!(
+            normalize_app_path(r"D:\Games\Blender 5\blender.exe"),
+            r"d:\games\blender 5\blender.exe"
         );
     }
 

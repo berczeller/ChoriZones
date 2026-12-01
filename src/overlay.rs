@@ -4,9 +4,10 @@
 // - the edge highlight and ratio while resizing (drawn in the zones window),
 // - the landing pulse and the size indicator near the cursor.
 //
-// All windows are layered, click-through and never take focus. They sit at the top of
-// the normal window order but are not "always on top", so Windows' own Snap Layouts bar
-// and other shell flyouts stay above them.
+// All windows are layered, click-through, always on top and never take focus. Windows
+// won't let a background app raise a normal window above other apps, so anything less
+// than always-on-top ends up hidden behind them. Windows' Snap Layouts bar stays visible
+// because ChoriZones hides the overlay over the bar's area (see in_windows_snap_strip).
 
 use crate::gdi::{Painter, TextAlign, ink_for, measure, mix};
 use crate::geom::Rect;
@@ -160,7 +161,7 @@ fn create(class: PCWSTR) -> Option<HWND> {
         };
         RegisterClassExW(&wc);
         CreateWindowExW(
-            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
             class,
             windows::core::w!("ChoriZones"),
             WS_POPUP,
@@ -177,12 +178,12 @@ fn create(class: PCWSTR) -> Option<HWND> {
     }
 }
 
-/// Puts a window at the top of the normal (not always-on-top) window order.
+/// Puts a window at the top of the always-on-top band.
 fn place(h: HWND, r: Rect) {
     unsafe {
         let _ = SetWindowPos(
             h,
-            Some(HWND_TOP),
+            Some(HWND_TOPMOST),
             r.l,
             r.t,
             r.w().max(1),

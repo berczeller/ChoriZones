@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-08
+
+### Fixed
+- Apps that open a small dialog first, like the Steam sign-in box, no longer reopen their main window shrunk to the dialog's size.
+- Fixed-size dialogs and second windows of an app that is already open are left where the app puts them, instead of being moved into its zone.
+- Windows that finish drawing a moment after they appear are still restored.
+
 ## [0.1.1] - 2026-12-01
 
 ### Fixed
@@ -33,5 +40,6 @@ All notable changes to this project are documented here. The format is based on
 - Pixel-styled settings window with Pixelify Sans and Silkscreen, in the Windows accent color.
 - Settings window, launch at startup, portable mode and pause from the tray.
 
+[0.1.2]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.2
 [0.1.1]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.1
 [0.1.0]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.0

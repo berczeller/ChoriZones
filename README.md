@@ -2,7 +2,7 @@
 
 # ChoriZones
 
-![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-1a9fff?style=flat-square) ![Language](https://img.shields.io/badge/Rust-2024-c4a7ff?style=flat-square) ![Version](https://img.shields.io/badge/version-0.1.1-ffc36b?style=flat-square) ![License](https://img.shields.io/badge/license-MIT-6fd6a0?style=flat-square)
+![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-1a9fff?style=flat-square) ![Language](https://img.shields.io/badge/Rust-2024-c4a7ff?style=flat-square) ![Version](https://img.shields.io/badge/version-0.1.2-ffc36b?style=flat-square) ![License](https://img.shields.io/badge/license-MIT-6fd6a0?style=flat-square)
 
 ---
 
@@ -33,7 +33,7 @@ I wanted FancyZones without installing all of PowerToys, and I never got the exa
 
 ## Install
 
-1. Download `ChoriZones-0.1.1-windows-x64.exe` from [Releases](https://github.com/berczeller/ChoriZones/releases).
+1. Download `ChoriZones-0.1.2-windows-x64.exe` from [Releases](https://github.com/berczeller/ChoriZones/releases).
 2. Put it anywhere you like and run it. A sausage icon shows up in the tray.
 3. ChoriZones starts with Windows from then on. Turn that off in **Settings > General** if you'd rather not.
 

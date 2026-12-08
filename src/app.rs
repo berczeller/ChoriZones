@@ -90,7 +90,8 @@ struct DragState {
 }
 
 enum Task {
-    Restore(isize),
+    /// Puts a newly shown window where it was last time; the number counts retries.
+    Restore(isize, u8),
     /// Puts a just-restored window back if the app moved it on its own.
     Guard(isize),
     /// Match the border to the window's background once it has repainted.
@@ -595,7 +596,7 @@ impl App {
         } else {
             250
         };
-        self.schedule(Duration::from_millis(delay), Task::Restore(k));
+        self.schedule(Duration::from_millis(delay), Task::Restore(k, 0));
     }
 
     fn run_tasks(&mut self) {
@@ -606,7 +607,7 @@ impl App {
         self.tasks = rest;
         for (_, task) in due {
             match task {
-                Task::Restore(k) => self.restore(hwnd_from(k)),
+                Task::Restore(k, tries) => self.restore(hwnd_from(k), tries),
                 Task::Guard(k) => self.guard(k),
                 Task::TuneBorder(k) => {
                     let h = hwnd_from(k);
@@ -1199,7 +1200,9 @@ impl App {
         if self.pending_restore.contains(&k) || self.drag.as_ref().is_some_and(|d| d.hwnd == hwnd) {
             return;
         }
-        if !win::is_manageable(hwnd) || win::is_iconic(hwnd) {
+        // Fixed-size windows are dialogs (sign-in boxes, pop-ups). They share the app's key,
+        // so saving their small frame would shrink the app's main window next time.
+        if !win::is_manageable(hwnd) || win::is_iconic(hwnd) || !win::is_resizable(hwnd) {
             return;
         }
         let Some(key) = memory::window_key(hwnd, s) else {
@@ -1244,18 +1247,42 @@ impl App {
         self.mark_store_dirty();
     }
 
-    fn restore(&mut self, hwnd: HWND) {
+    fn restore(&mut self, hwnd: HWND, tries: u8) {
         let k = hwnd_key(hwnd);
+        if self.settings().paused || self.drag.as_ref().is_some_and(|d| d.hwnd == hwnd) {
+            self.pending_restore.remove(&k);
+            return;
+        }
+        if !win::is_manageable(hwnd) {
+            // Some apps show their window before it is drawn (cloaked) or before it has
+            // its frame, and finish it a moment later. Try again for a few seconds.
+            if tries < 8 && win::is_visible(hwnd) {
+                self.schedule(Duration::from_millis(300), Task::Restore(k, tries + 1));
+            } else {
+                self.pending_restore.remove(&k);
+            }
+            return;
+        }
         self.pending_restore.remove(&k);
-        if self.settings().paused
-            || !win::is_manageable(hwnd)
-            || self.drag.as_ref().is_some_and(|d| d.hwnd == hwnd)
-        {
+        // Dialogs are placed by their app; only main, resizable windows are restored.
+        if !win::is_resizable(hwnd) {
             return;
         }
         let Some(key) = memory::window_key(hwnd, self.settings()) else {
             return;
         };
+        // A second window of an app that already has one open (a new browser window, a
+        // Steam pop-up) would land right on top of the first one.
+        let settings = self.settings();
+        let another_open = win::top_level_windows().into_iter().any(|h| {
+            h != hwnd
+                && win::is_manageable(h)
+                && win::is_resizable(h)
+                && memory::window_key(h, settings).as_deref() == Some(key.as_str())
+        });
+        if another_open {
+            return;
+        }
         let entry = self
             .store
             .get(&key, &self.fingerprint)
@@ -1279,14 +1306,18 @@ impl App {
             && entry.zones.iter().all(|&i| i < zones.len())
         {
             self.snap_to(hwnd, mi, entry.zones.clone(), None);
-            self.start_guard(hwnd);
+            if let Some(info) = self.snapped.get(&k) {
+                let target = info.rect;
+                self.start_guard(hwnd, target);
+            }
             return;
         }
         let target = geom::zone_to_px_raw(&entry.rect, m.work);
         win::set_visible_rect(hwnd, target);
         if !entry.maximized {
             self.adopt_if_in_zone(hwnd);
-            self.start_guard(hwnd);
+            let target = self.snapped.get(&k).map_or(target, |i| i.rect);
+            self.start_guard(hwnd, target);
         }
         if entry.maximized {
             unsafe {
@@ -1298,13 +1329,12 @@ impl App {
     /// Some apps (Electron apps like Discord, among others) apply their own saved bounds a
     /// moment after their window appears, undoing the restore. For a few seconds, put the
     /// window back if it moves without the user dragging it.
-    fn start_guard(&mut self, hwnd: HWND) {
-        let Some(r) = win::visible_rect(hwnd) else {
-            return;
-        };
+    /// The guard holds the rect ChoriZones meant to set, not the one read back right
+    /// after, which may still be the app's own while it is busy starting up.
+    fn start_guard(&mut self, hwnd: HWND, target: Rect) {
         let k = hwnd_key(hwnd);
         self.guards
-            .insert(k, (r, Instant::now() + Duration::from_millis(3200)));
+            .insert(k, (target, Instant::now() + Duration::from_millis(3200)));
         for ms in [500, 1200, 2000, 3000] {
             self.schedule(Duration::from_millis(ms), Task::Guard(k));
         }

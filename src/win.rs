@@ -68,6 +68,11 @@ pub fn is_window(h: HWND) -> bool {
     unsafe { IsWindow(Some(h)).as_bool() }
 }
 
+/// Shown, though maybe not drawn yet (cloaked) or not finished being set up.
+pub fn is_visible(h: HWND) -> bool {
+    unsafe { IsWindow(Some(h)).as_bool() && IsWindowVisible(h).as_bool() }
+}
+
 pub fn is_zoomed(h: HWND) -> bool {
     unsafe { IsZoomed(h).as_bool() }
 }

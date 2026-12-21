@@ -1,3 +1,4 @@
+use crate::palette::{Palette, Rgb};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -5,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 pub const CONFIG_FILE: &str = "ChoriZones.json";
 pub const POSITIONS_FILE: &str = "positions.json";
-const CONFIG_VERSION: u32 = 3;
+const CONFIG_VERSION: u32 = 4;
 
 /// A config file without a version number predates versioning.
 fn legacy_version() -> u32 {
@@ -119,8 +120,10 @@ pub struct Settings {
     /// Fades, the gliding highlight and the landing pulse.
     pub animations: bool,
     pub updates: UpdateMode,
-    /// Overlay and editor colors follow the Windows accent color and light/dark mode.
-    pub use_system_colors: bool,
+    pub palette: Palette,
+    pub custom_overlay: bool,
+    #[serde(rename = "use_system_colors", skip_serializing)]
+    pub legacy_system_colors: Option<bool>,
     /// Whether launch-at-startup was switched on once by default (later choices win).
     pub startup_initialized: bool,
 }
@@ -174,13 +177,27 @@ impl Default for Settings {
             apply_to_windows_snap: true,
             animations: true,
             updates: UpdateMode::Auto,
-            use_system_colors: true,
+            palette: Palette::default(),
+            custom_overlay: false,
+            legacy_system_colors: None,
             startup_initialized: false,
         }
     }
 }
 
 impl Settings {
+    pub fn overlay_colors(&self) -> (Rgb, Rgb) {
+        let colors = self.palette.colors();
+        if self.custom_overlay {
+            (
+                parse_color(&self.zone_color).unwrap_or(colors.card),
+                parse_color(&self.highlight_color).unwrap_or(colors.accent),
+            )
+        } else {
+            (colors.card, colors.accent)
+        }
+    }
+
     pub fn seamless_wanted(&self) -> bool {
         let s = self;
         !s.paused
@@ -297,6 +314,14 @@ impl Config {
                 s.fractions = Settings::default().fractions;
             }
         }
+        if self.version < 4 {
+            let s = &mut self.settings;
+            let defaults = Settings::default();
+            s.custom_overlay = s.legacy_system_colors == Some(false)
+                && (s.zone_color != defaults.zone_color
+                    || s.highlight_color != defaults.highlight_color);
+        }
+        self.settings.legacy_system_colors = None;
         self.version = CONFIG_VERSION;
     }
 
@@ -507,6 +532,41 @@ mod tests {
         let c: Config =
             serde_json::from_str(strip_bom("\u{feff}{\"settings\":{\"spacing\":3}}")).unwrap();
         assert_eq!(c.settings.spacing, 3);
+    }
+
+    #[test]
+    fn palettes_round_trip_and_supply_overlay_colors() {
+        for (theme, _) in Palette::ALL {
+            let s = Settings {
+                palette: theme,
+                ..Settings::default()
+            };
+            let json = serde_json::to_string(&s).unwrap();
+            assert!(!json.contains("use_system_colors"));
+            let restored: Settings = serde_json::from_str(&json).unwrap();
+            assert_eq!(restored.palette, theme);
+            let colors = theme.colors();
+            assert_eq!(restored.overlay_colors(), (colors.card, colors.accent));
+        }
+    }
+
+    #[test]
+    fn migration_keeps_explicit_color_overrides_only() {
+        for (system, highlight, custom) in [
+            (true, "#abcdef", false),
+            (false, "#d9573b", false),
+            (false, "#abcdef", true),
+        ] {
+            let mut cfg: Config = serde_json::from_value(serde_json::json!({
+                "version": 3, "settings": {"use_system_colors": system, "highlight_color": highlight}
+            })).unwrap();
+            cfg.migrate();
+            assert_eq!(cfg.settings.palette, Palette::Dark);
+            assert_eq!(cfg.settings.custom_overlay, custom);
+            if custom {
+                assert_eq!(cfg.settings.overlay_colors().1, (171, 205, 239));
+            }
+        }
     }
 
     fn display(number: u32, width: i32) -> crate::monitors::Monitor {

@@ -32,7 +32,6 @@ struct Popup {
     first: usize,
     rows: usize,
     scale: f64,
-    light: bool,
     hover: Option<Action>,
 }
 
@@ -149,23 +148,13 @@ impl Popup {
     }
 
     fn paint(&self, hwnd: HWND) {
-        let (bg, panel, ink, weak, accent) = if self.light {
-            (
-                (250, 251, 251),
-                (237, 243, 242),
-                (26, 39, 41),
-                (79, 102, 102),
-                (14, 116, 102),
-            )
-        } else {
-            (
-                (25, 35, 39),
-                (34, 46, 50),
-                (241, 247, 246),
-                (177, 196, 195),
-                (94, 211, 186),
-            )
-        };
+        let crate::palette::Colors {
+            bg,
+            card: panel,
+            text: ink,
+            weak,
+            accent,
+        } = self.config.settings.palette.colors();
         let full = self.rect(0, 0, WIDTH, self.height());
         let p = Painter::begin(hwnd, full.w(), full.h());
         p.fill(full, bg);
@@ -388,7 +377,6 @@ pub(super) fn show() -> bool {
         scale,
         first: 0,
         hover: None,
-        light: win::apps_use_light_theme(),
     };
     popup.select(index);
     let w = popup.px(WIDTH);
@@ -587,7 +575,6 @@ mod tests {
             first: 0,
             rows: 4,
             scale: 1.25,
-            light: false,
             hover: None,
         }
     }

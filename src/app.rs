@@ -158,7 +158,7 @@ struct Visuals {
 impl Visuals {
     fn new(s: &config::Settings) -> Self {
         Self {
-            colors: win::theme_colors(s),
+            colors: s.overlay_colors(),
             ratios: s.ratio_values(),
             fractions: s.fraction_values(),
         }

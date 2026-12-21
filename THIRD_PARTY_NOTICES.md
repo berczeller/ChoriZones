@@ -36,6 +36,7 @@ The exe is built from these crates and their dependencies, almost all dual-licen
 |---|---|---|
 | windows | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
 | eframe, egui | MIT OR Apache-2.0 | https://github.com/emilk/egui |
+| raw-window-handle | MIT OR Apache-2.0 OR Zlib | https://github.com/rust-windowing/raw-window-handle |
 | serde, serde_json | MIT OR Apache-2.0 | https://github.com/serde-rs |
 | sha2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | png (build only) | MIT OR Apache-2.0 | https://github.com/image-rs/image-png |

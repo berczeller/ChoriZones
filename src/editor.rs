@@ -785,22 +785,22 @@ fn paint(hwnd: HWND) {
         return;
     };
     let s = |v: i32| (v as i64 * dpi as i64 / 96) as i32;
-    let white = (255, 255, 255);
-    let (zone_c, accent) = win::theme_colors(&settings);
+    let (zone_c, accent) = settings.overlay_colors();
+    let ink = crate::gdi::ink_for(zone_c);
     let spacing = s(settings.spacing.max(0));
     for (i, z) in zones.iter().enumerate() {
         let r = geom::zone_to_px(z, work, spacing);
         let hovered =
             matches!(hover, Hit::Zone(h) if h == i) || matches!(hover, Hit::Edge(h, _) if h == i);
         let fill = if hovered {
-            mix(zone_c, white, 0.12)
+            mix(zone_c, ink, 0.12)
         } else {
-            mix(zone_c, white, 0.04)
+            mix(zone_c, ink, 0.04)
         };
         let border = if hovered {
             accent
         } else {
-            mix(zone_c, white, 0.3)
+            mix(zone_c, ink, 0.3)
         };
         p.panel(r, fill, border, s(2));
         let num_px = (r.h() / 5).clamp(s(14), s(56));
@@ -809,7 +809,7 @@ fn paint(hwnd: HWND) {
         p.text(
             Rect::new(r.l, cy - num_px, r.r, cy + num_px / 3),
             &(i + 1).to_string(),
-            mix(fill, white, 0.8),
+            mix(fill, ink, 0.8),
             num_px,
             Typeface::Body,
             TextAlign::Center,
@@ -823,7 +823,7 @@ fn paint(hwnd: HWND) {
                     cy + num_px / 3 + label_px * 2,
                 ),
                 &geom::aspect_label(r.w(), r.h(), &ratio_names),
-                mix(fill, white, 0.65),
+                mix(fill, ink, 0.65),
                 label_px,
                 Typeface::Body,
                 TextAlign::Center,
@@ -925,13 +925,13 @@ fn paint(hwnd: HWND) {
     let bx = work.l + (work.w() - bw) / 2;
     let by = work.t + s(14);
     let bar = Rect::new(bx, by, bx + bw, by + lh * 2 + s(20));
-    p.panel(bar, (24, 26, 30), accent, s(1));
+    p.panel(bar, zone_c, accent, s(1));
     for (k, l) in lines.iter().enumerate() {
         let t = by + s(10) + lh * k as i32;
         p.text(
             Rect::new(bx + s(12), t, bx + bw - s(12), t + lh),
             l,
-            white,
+            ink,
             px,
             Typeface::Body,
             TextAlign::Center,

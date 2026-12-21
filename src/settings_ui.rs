@@ -6,10 +6,12 @@
 mod studio;
 use crate::config::{self, Config, Layout, ModKey, Seamless, Settings, UpdateMode};
 use crate::monitors::{self, Monitor};
+use crate::palette::Palette;
 use crate::pixel_ui::{self as px, Pal};
 use crate::update::{self, Release};
 use crate::win;
 use eframe::egui::{self, Align, Layout as ULayout, RichText, pos2};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -27,7 +29,7 @@ struct UpdateUi {
 const TITLE: &str = "ChoriZones Settings";
 /// The settings window has one fixed size (in points) so its layout never shifts.
 const WINDOW_W: f32 = 960.0;
-const WINDOW_H: f32 = 658.0;
+const WINDOW_H: f32 = 658.0 + px::TITLE_BAR_HEIGHT;
 
 /// Extra zoom so the fixed-size window doesn't end up tiny on very high-resolution
 /// screens running at 100% scaling: it is at least about half the screen's height.
@@ -39,7 +41,7 @@ fn window_zoom() -> f32 {
     let native = m.dpi as f32 / 96.0;
     let wanted = m.work.h() as f32 * 0.5 / WINDOW_H;
     let fit_width = (m.work.w() as f32 / native - 20.) / WINDOW_W;
-    let fit_height = (m.work.h() as f32 / native - 48.) / WINDOW_H;
+    let fit_height = (m.work.h() as f32 / native - 10.) / WINDOW_H;
     (wanted / native)
         .clamp(1., 2.5)
         .min(fit_width)
@@ -89,7 +91,7 @@ struct SettingsApp {
     /// The config as it was when the window opened, for Revert.
     original: Config,
     pending_since: Option<Instant>,
-    applied_look: Option<((u8, u8, u8), bool)>,
+    applied_look: Option<Palette>,
     pal: Pal,
     updates: Arc<Mutex<UpdateUi>>,
 }
@@ -128,6 +130,7 @@ pub fn run() {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(TITLE)
+            .with_decorations(false)
             .with_inner_size([WINDOW_W * zoom, WINDOW_H * zoom])
             .with_resizable(false)
             .with_maximize_button(false)
@@ -138,6 +141,14 @@ pub fn run() {
         TITLE,
         options,
         Box::new(move |cc| {
+            if let Ok(handle) = cc.window_handle()
+                && let RawWindowHandle::Win32(window) = handle.as_raw()
+            {
+                win::set_square_corners(
+                    windows::Win32::Foundation::HWND(window.hwnd.get() as _),
+                    true,
+                );
+            }
             cc.egui_ctx.set_zoom_factor(zoom);
             px::install_fonts(&cc.egui_ctx);
             Ok(Box::new(SettingsApp::new(cfg)))
@@ -147,7 +158,7 @@ pub fn run() {
 
 impl SettingsApp {
     fn new(cfg: Config) -> Self {
-        let accent = (237, 117, 72);
+        let palette = cfg.settings.palette;
         let mut s = Self {
             tab: Tab::Layouts,
             studio: Default::default(),
@@ -156,7 +167,7 @@ impl SettingsApp {
             original: cfg.clone(),
             pending_since: None,
             applied_look: None,
-            pal: Pal::new(accent, false),
+            pal: Pal::new(palette),
             updates: Arc::new(Mutex::new(UpdateUi::default())),
             edit: cfg,
             monitors: monitors::enumerate(),
@@ -325,25 +336,26 @@ impl SettingsApp {
                 self.status = "Could not change the startup setting".into();
             }
         }
+        px::section(ui, pal, "Color palette");
+        px::palette_picker(ui, pal, &mut s.palette);
         px::section(ui, pal, "Overlay");
         px::row(
             ui,
             pal,
-            "Use Windows colors",
-            Some("Accent color and light or dark mode"),
+            "Custom overlay colors",
+            Some("Override the palette for zones and highlights"),
             |ui| {
-                px::check(ui, pal, &mut s.use_system_colors);
+                px::check(ui, pal, &mut s.custom_overlay);
             },
         );
-        let custom = !s.use_system_colors;
-        ui.add_enabled_ui(custom, |ui| {
+        if s.custom_overlay {
             px::row(ui, pal, "Zone color", None, |ui| {
                 color_button(ui, &mut s.zone_color)
             });
             px::row(ui, pal, "Highlight color", None, |ui| {
                 color_button(ui, &mut s.highlight_color)
             });
-        });
+        }
         px::row(ui, pal, "Opacity", None, |ui| {
             let mut v = s.overlay_opacity as i32;
             if px::slider(ui, pal, &mut v, 20, 100, "%").changed() {
@@ -731,14 +743,14 @@ impl eframe::App for SettingsApp {
             }
         }
         self.had_focus = focused;
-        let accent = (237, 117, 72);
-        let light = self.edit.settings.use_system_colors && win::apps_use_light_theme();
-        if self.applied_look != Some((accent, light)) {
-            self.applied_look = Some((accent, light));
-            self.pal = Pal::new(accent, light);
-            px::apply_style(ctx, self.pal, light);
+        let palette = self.edit.settings.palette;
+        if self.applied_look != Some(palette) {
+            self.applied_look = Some(palette);
+            self.pal = Pal::new(palette);
+            px::apply_style(ctx, self.pal, palette == Palette::White);
         }
         let pal = self.pal;
+        px::title_bar(ctx, pal);
         egui::SidePanel::left("tabs")
             .resizable(false)
             .exact_width(180.0)
@@ -748,8 +760,6 @@ impl eframe::App for SettingsApp {
                     .inner_margin(egui::Margin::symmetric(10, 12)),
             )
             .show(ctx, |ui| {
-                px::logo(ui, pal);
-                ui.add_space(14.0);
                 for (t, name) in [
                     (Tab::Layouts, "Layouts"),
                     (Tab::General, "General"),
@@ -769,7 +779,7 @@ impl eframe::App for SettingsApp {
                 let r = ui.max_rect();
                 ui.painter().rect_filled(
                     egui::Rect::from_min_max(
-                        pos2(r.max.x + 9.0, ctx.content_rect().min.y),
+                        pos2(r.max.x + 9.0, r.min.y - 12.0),
                         pos2(r.max.x + 11.0, ctx.content_rect().max.y),
                     ),
                     0.0,

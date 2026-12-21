@@ -23,7 +23,7 @@ I wanted FancyZones without installing all of PowerToys, and I never got the exa
 - Switch saved layouts from the tray or swap them between monitors.
 - Steps aside for Windows' own snapping, then gives those windows your spacing and corners.
 - Zone fade, gliding highlight and landing pulse, each of which can be turned off.
-- Colors follow your Windows accent color and light or dark mode, or pick your own.
+- Choose one of seven palettes in **Settings > General** for Settings, Quick Switch and the zone editor. You can set separate colors for zones and highlights.
 - Settings apply as you change them, with no Save button.
 - Updates itself from GitHub releases, checking each download against its checksum and keeping your settings.
 - Multi-monitor and per-monitor DPI aware, with an optional portable mode.

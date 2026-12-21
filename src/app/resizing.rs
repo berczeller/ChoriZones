@@ -49,7 +49,7 @@ impl App {
             if stepped && shown != r {
                 text = format!("→ {text}");
             }
-            overlay::show_indicator(x, y, &text, self.monitors[mi].dpi);
+            overlay::show_indicator(x, y, &text, self.monitors[mi].dpi, self.colors().0);
         }
     }
 

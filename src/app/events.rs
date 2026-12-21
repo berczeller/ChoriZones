@@ -245,7 +245,6 @@ pub(super) unsafe extern "system" fn wndproc(
         WM_SETTINGCHANGE | WM_THEMECHANGED | WM_DWMCOLORIZATIONCOLORCHANGED => {
             if with_app(|a| {
                 a.refresh_monitors();
-                a.visuals.colors = win::theme_colors(a.settings());
                 if let Some(d) = a.drag.as_mut() {
                     d.last_pick = None;
                     d.last_resize = None;

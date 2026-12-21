@@ -2,6 +2,7 @@
 //
 // Jersey 15 marks headings. Departure Mono carries labels, descriptions and values.
 
+use crate::palette::Palette;
 use eframe::egui::{
     self, Align, Color32, FontData, FontDefinitions, FontFamily, FontId, Layout, Rect, Response,
     Sense, Shape, Stroke, TextStyle, Ui, Vec2, pos2, vec2,
@@ -27,41 +28,99 @@ pub struct Pal {
 }
 
 impl Pal {
-    pub fn new(accent: (u8, u8, u8), light: bool) -> Self {
-        let rgb = |c: (u8, u8, u8)| Color32::from_rgb(c.0, c.1, c.2);
-        let accent_ink = rgb(crate::gdi::ink_for(accent));
-        if light {
-            Self {
-                bg: rgb((243, 243, 243)),
-                card: rgb((255, 255, 255)),
-                card_border: rgb((214, 214, 214)),
-                control: rgb((247, 247, 247)),
-                control_border: rgb((196, 196, 196)),
-                track: rgb((200, 200, 200)),
-                off: rgb((138, 138, 138)),
-                text: rgb((27, 27, 27)),
-                weak: rgb((97, 97, 97)),
-                accent: rgb(accent),
-                accent_ink,
-                error: rgb((196, 43, 28)),
-            }
-        } else {
-            Self {
-                bg: rgb((27, 27, 27)),
-                card: rgb((35, 35, 35)),
-                card_border: rgb((52, 52, 52)),
-                control: rgb((46, 46, 46)),
-                control_border: rgb((68, 68, 68)),
-                track: rgb((74, 74, 74)),
-                off: rgb((106, 106, 106)),
-                text: rgb((242, 242, 242)),
-                weak: rgb((156, 156, 156)),
-                accent: rgb(accent),
-                accent_ink,
-                error: rgb((232, 110, 90)),
-            }
+    pub fn new(theme: Palette) -> Self {
+        let c = theme.colors();
+        let rgb = |(r, g, b)| Color32::from_rgb(r, g, b);
+        let shade = |t| rgb(crate::gdi::mix(c.bg, c.text, t));
+        let light = theme == Palette::White;
+        Self {
+            bg: rgb(c.bg),
+            card: rgb(c.card),
+            card_border: shade(if light { 0.19 } else { 0.12 }),
+            control: shade(if light { 0.08 } else { 0.09 }),
+            control_border: shade(if light { 0.29 } else { 0.20 }),
+            track: shade(0.23),
+            off: shade(0.39),
+            text: rgb(c.text),
+            weak: rgb(c.weak),
+            accent: rgb(c.accent),
+            accent_ink: rgb(crate::gdi::ink_for(c.accent)),
+            error: if light {
+                Color32::from_rgb(196, 43, 28)
+            } else {
+                Color32::from_rgb(232, 110, 90)
+            },
         }
     }
+}
+
+pub fn palette_picker(ui: &mut Ui, pal: Pal, selected: &mut Palette) {
+    ui.horizontal(|ui| {
+        let count = Palette::ALL.len() as f32;
+        let width = (ui.available_width() - (count - 1.) * ui.spacing().item_spacing.x) / count;
+        for (theme, name) in Palette::ALL {
+            let sample = Pal::new(theme);
+            let (rect, response) = ui.allocate_exact_size(vec2(width, 60.), Sense::click());
+            response.widget_info(|| {
+                egui::WidgetInfo::selected(
+                    egui::WidgetType::RadioButton,
+                    true,
+                    *selected == theme,
+                    name,
+                )
+            });
+            if response.clicked() {
+                *selected = theme;
+                ui.ctx().request_repaint();
+            }
+            let paint = ui.painter();
+            paint.rect_filled(rect, 0., sample.bg);
+            let selected = *selected == theme;
+            let edge = if selected {
+                sample.accent
+            } else if response.hovered() || response.has_focus() {
+                pal.text
+            } else {
+                pal.control_border
+            };
+            paint.rect_stroke(
+                rect,
+                0.,
+                Stroke::new(if selected { 2.0_f32 } else { 1.0_f32 }, edge),
+                egui::StrokeKind::Inside,
+            );
+            let strip = Rect::from_min_size(rect.min + vec2(9., 10.), vec2(width - 18., 13.));
+            for (i, color) in [sample.control_border, sample.weak, sample.accent]
+                .into_iter()
+                .enumerate()
+            {
+                let w = (strip.width() - 4.) / 3.;
+                paint.rect_filled(
+                    Rect::from_min_size(
+                        strip.min + vec2((w + 2.) * i as f32, 0.),
+                        vec2(w, strip.height()),
+                    ),
+                    0.,
+                    color,
+                );
+            }
+            paint.text(
+                rect.center() + vec2(0., 10.),
+                egui::Align2::CENTER_CENTER,
+                name,
+                TextStyle::Small.resolve(ui.style()),
+                sample.text,
+            );
+            if selected {
+                paint.rect_filled(
+                    Rect::from_center_size(rect.center_bottom() - vec2(0., 2.), vec2(18., 4.)),
+                    0.,
+                    sample.accent,
+                );
+            }
+        }
+    });
+    ui.add_space(4.);
 }
 
 fn title_family() -> FontFamily {
@@ -97,6 +156,11 @@ pub fn install_fonts(ctx: &egui::Context) {
 }
 
 pub fn apply_style(ctx: &egui::Context, pal: Pal, light: bool) {
+    ctx.set_theme(if light {
+        egui::Theme::Light
+    } else {
+        egui::Theme::Dark
+    });
     let mut v = if light {
         egui::Visuals::light()
     } else {
@@ -111,7 +175,7 @@ pub fn apply_style(ctx: &egui::Context, pal: Pal, light: bool) {
     v.popup_shadow = egui::Shadow::NONE;
     v.extreme_bg_color = pal.control;
     v.faint_bg_color = pal.card;
-    v.selection.bg_fill = pal.accent;
+    v.selection.bg_fill = pal.bg.lerp_to_gamma(pal.accent, 0.32);
     v.selection.stroke = Stroke::new(1.0_f32, pal.accent_ink);
     v.hyperlink_color = pal.accent;
     v.override_text_color = Some(pal.text);
@@ -462,8 +526,92 @@ pub fn tab(ui: &mut Ui, pal: Pal, selected: bool, text: &str) -> Response {
     resp
 }
 
-/// The pixel sausage and the name, for the top of the sidebar.
-pub fn logo(ui: &mut Ui, pal: Pal) {
+pub const TITLE_BAR_HEIGHT: f32 = 38.0;
+const CAPTION_BUTTON_WIDTH: f32 = 44.0;
+
+pub fn title_bar(ctx: &egui::Context, pal: Pal) {
+    egui::TopBottomPanel::top("title_bar")
+        .exact_height(TITLE_BAR_HEIGHT)
+        .frame(egui::Frame::NONE.fill(pal.card))
+        .show_separator_line(false)
+        .show(ctx, |ui| {
+            let bar = ui.max_rect();
+            let mut drag = bar;
+            drag.max.x -= 2.0 * CAPTION_BUTTON_WIDTH;
+            let response = ui.interact(drag, ui.id().with("move"), Sense::drag());
+            if response.drag_started_by(egui::PointerButton::Primary) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+            }
+            logo(ui, pal, drag);
+            let minimize =
+                Rect::from_min_size(drag.right_top(), vec2(CAPTION_BUTTON_WIDTH, bar.height()));
+            let close = minimize.translate(vec2(CAPTION_BUTTON_WIDTH, 0.0));
+            if caption_button(ui, pal, minimize, false).clicked() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+            }
+            if caption_button(ui, pal, close, true).clicked() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            ui.painter().hline(
+                bar.x_range(),
+                bar.bottom() - 0.5,
+                Stroke::new(1.0_f32, pal.control_border),
+            );
+        });
+
+    let border = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("window_border"),
+    ));
+    border.rect_stroke(
+        ctx.content_rect(),
+        0.0,
+        Stroke::new(1.0 / ctx.pixels_per_point(), pal.control_border),
+        egui::StrokeKind::Inside,
+    );
+}
+
+fn caption_button(ui: &mut Ui, pal: Pal, rect: Rect, close: bool) -> Response {
+    let label = if close { "Close" } else { "Minimize" };
+    let response = ui.interact(rect, ui.id().with(label), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    let painter = ui.painter();
+    let mut ink = pal.text;
+    if response.hovered() || response.has_focus() {
+        let fill = if close {
+            ink = Color32::WHITE;
+            Color32::from_rgb(193, 62, 52)
+        } else {
+            pal.control_border
+        };
+        painter.rect_filled(rect, 0.0, fill);
+    }
+    painter.vline(
+        rect.left() + 0.5,
+        rect.y_range(),
+        Stroke::new(1.0_f32, pal.control_border),
+    );
+
+    // Snap the seven-cell glyph to physical pixels at fractional display scales.
+    let scale = ui.ctx().pixels_per_point();
+    let cell = (1.75 * scale).round().max(1.0) / scale;
+    let origin = ((rect.center().to_vec2() - Vec2::splat(3.5 * cell)) * scale).round() / scale;
+    let origin = origin.to_pos2();
+    if close {
+        for i in 0..7 {
+            for x in [i, 6 - i] {
+                let pos = origin + vec2(x as f32, i as f32) * cell;
+                painter.rect_filled(Rect::from_min_size(pos, Vec2::splat(cell)), 0.0, ink);
+            }
+        }
+    } else {
+        let pos = origin + vec2(0.0, 5.0 * cell);
+        painter.rect_filled(Rect::from_min_size(pos, vec2(7.0 * cell, cell)), 0.0, ink);
+    }
+    response
+}
+
+fn logo(ui: &Ui, pal: Pal, drag: Rect) {
     let tex = ui
         .ctx()
         .data_mut(|d| d.get_temp::<egui::TextureHandle>(egui::Id::new("cz_logo")));
@@ -481,13 +629,76 @@ pub fn logo(ui: &mut Ui, pal: Pal) {
             t
         }
     };
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        ui.add(egui::Image::new((tex.id(), Vec2::splat(22.0))));
-        ui.label(
-            egui::RichText::new("ChoriZones")
-                .font(title(22.0))
-                .color(pal.text),
-        );
-    });
+    let icon = Rect::from_center_size(drag.left_center() + vec2(25.0, 0.0), Vec2::splat(22.0));
+    ui.painter().image(
+        tex.id(),
+        icon,
+        Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)),
+        Color32::WHITE,
+    );
+    ui.painter().text(
+        icon.right_center() + vec2(9.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        "ChoriZones",
+        title(22.0),
+        pal.text,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, PointerButton, RawInput, ViewportCommand, ViewportId};
+
+    #[test]
+    fn windows_theme_changes_do_not_replace_the_selected_palette() {
+        let ctx = egui::Context::default();
+        for (palette, system) in [
+            (Palette::White, egui::Theme::Dark),
+            (Palette::Lagoon, egui::Theme::Light),
+        ] {
+            let pal = Pal::new(palette);
+            apply_style(&ctx, pal, palette == Palette::White);
+            let input = RawInput {
+                system_theme: Some(system),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                assert_eq!(ctx.style().visuals.panel_fill, pal.bg)
+            });
+        }
+    }
+
+    #[test]
+    fn caption_buttons_do_not_start_a_window_drag() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let draw = |events| {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(960., 696.))),
+                events,
+                ..Default::default()
+            };
+            let output = ctx.run(input, |ctx| title_bar(ctx, Pal::new(Palette::Dark)));
+            output.viewport_output[&ViewportId::ROOT].commands.clone()
+        };
+        draw(vec![]);
+        for (x, expected) in [
+            (938., ViewportCommand::Close),
+            (894., ViewportCommand::Minimized(true)),
+            (100., ViewportCommand::StartDrag),
+        ] {
+            let pos = pos2(x, 18.);
+            let button = |pressed| Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            let mut commands = draw(vec![Event::PointerMoved(pos), button(true)]);
+            commands.extend(draw(vec![button(false)]));
+            assert!(commands.contains(&expected), "{commands:?}");
+            assert_eq!(commands.contains(&ViewportCommand::StartDrag), x == 100.);
+        }
+    }
 }

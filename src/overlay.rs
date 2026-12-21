@@ -91,6 +91,7 @@ struct State {
     indicator: Option<HWND>,
     indicator_text: String,
     indicator_dpi: u32,
+    indicator_bg: crate::palette::Rgb,
     indicator_size: (i32, i32),
     indicator_visible: bool,
     pulse: Pulse,
@@ -117,6 +118,7 @@ impl Default for State {
             indicator: None,
             indicator_text: String::new(),
             indicator_dpi: 96,
+            indicator_bg: (0, 0, 0),
             indicator_size: (0, 0),
             indicator_visible: false,
             pulse: Pulse {
@@ -422,7 +424,7 @@ pub fn pulse(rect: Rect, color: (u8, u8, u8), dpi: u32) {
     }
 }
 
-pub fn show_indicator(x: i32, y: i32, text: &str, dpi: u32) {
+pub fn show_indicator(x: i32, y: i32, text: &str, dpi: u32, bg: crate::palette::Rgb) {
     let (hwnd, first, (w, h)) = ST.with(|s| {
         let mut s = s.borrow_mut();
         if s.indicator.is_none() {
@@ -433,7 +435,7 @@ pub fn show_indicator(x: i32, y: i32, text: &str, dpi: u32) {
                 }
             }
         }
-        let changed = s.indicator_text != text || s.indicator_dpi != dpi;
+        let changed = s.indicator_text != text || s.indicator_dpi != dpi || s.indicator_bg != bg;
         if changed {
             let px = (13 * dpi / 96) as i32;
             let (tw, th) = measure(text, px, Typeface::Body);
@@ -442,6 +444,7 @@ pub fn show_indicator(x: i32, y: i32, text: &str, dpi: u32) {
             s.indicator_size = (w, h);
             text.clone_into(&mut s.indicator_text);
             s.indicator_dpi = dpi;
+            s.indicator_bg = bg;
         }
         let first = !s.indicator_visible;
         s.indicator_visible = true;
@@ -651,15 +654,8 @@ fn paint_overlay(hwnd: HWND) {
             (mon.w() + tw) / 2 + s(20),
             s(40) + th + s(20),
         );
-        p.panel(br, (24, 26, 30), m.highlight_color, s(2));
-        p.text(
-            br,
-            b,
-            (255, 255, 255),
-            s(24),
-            Typeface::Title,
-            TextAlign::Center,
-        );
+        p.panel(br, m.zone_color, m.highlight_color, s(2));
+        p.text(br, b, ink, s(24), Typeface::Title, TextAlign::Center);
     }
 }
 
@@ -702,9 +698,9 @@ fn paint_pulse(hwnd: HWND) {
 }
 
 fn paint_indicator(hwnd: HWND) {
-    let (text, dpi) = ST.with(|s| {
+    let (text, dpi, bg) = ST.with(|s| {
         let s = s.borrow();
-        (s.indicator_text.clone(), s.indicator_dpi)
+        (s.indicator_text.clone(), s.indicator_dpi, s.indicator_bg)
     });
     let mut rc = windows::Win32::Foundation::RECT::default();
     unsafe {
@@ -712,11 +708,11 @@ fn paint_indicator(hwnd: HWND) {
     }
     let r = Rect::new(0, 0, rc.right, rc.bottom);
     let p = Painter::begin(hwnd, r.w(), r.h());
-    p.fill(r, (24, 26, 30));
+    p.fill(r, bg);
     p.text(
         r,
         &text,
-        (255, 255, 255),
+        ink_for(bg),
         (13 * dpi / 96) as i32,
         Typeface::Body,
         TextAlign::Center,

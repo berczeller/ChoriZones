@@ -322,42 +322,12 @@ pub fn windows_snap_enabled() -> bool {
     reg_string(r"Control Panel\Desktop", "WindowArrangementActive").is_none_or(|v| v.trim() != "0")
 }
 
-/// The Windows accent color (Settings > Personalization > Colors).
-pub fn accent_color() -> (u8, u8, u8) {
-    // Stored as 0xAABBGGRR.
-    match reg_dword(r"Software\Microsoft\Windows\DWM", "AccentColor") {
-        Some(v) => (
-            (v & 0xff) as u8,
-            ((v >> 8) & 0xff) as u8,
-            ((v >> 16) & 0xff) as u8,
-        ),
-        None => (0, 120, 212),
-    }
-}
-
 /// Whether apps use the light theme (Settings > Personalization > Colors > app mode).
 pub fn apps_use_light_theme() -> bool {
     reg_dword(
         r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
         "AppsUseLightTheme",
     ) == Some(1)
-}
-
-/// Zone and highlight colors: the Windows accent and theme, or the custom colors.
-pub fn theme_colors(s: &crate::config::Settings) -> ((u8, u8, u8), (u8, u8, u8)) {
-    if s.use_system_colors {
-        let zone = if apps_use_light_theme() {
-            (222, 225, 230)
-        } else {
-            (43, 47, 54)
-        };
-        (zone, accent_color())
-    } else {
-        (
-            crate::config::parse_color(&s.zone_color).unwrap_or((43, 47, 54)),
-            crate::config::parse_color(&s.highlight_color).unwrap_or((217, 87, 59)),
-        )
-    }
 }
 
 /// Whether Windows shows its Snap Layouts bar when you drag a window to the top: only on
@@ -547,10 +517,7 @@ pub fn restored_size_rect(h: HWND) -> Option<Rect> {
     Some(Rect::new(vis.l, vis.t, vis.l + w, vis.t + hgt))
 }
 
-/// Square corners and a border painted in the window's background color, or back to
-/// Windows' defaults. Removing the border instead leaves a see-through band that shows
-/// the desktop (or Mica's tinted wallpaper) between snapped windows.
-pub fn set_seamless(h: HWND, on: bool) {
+pub fn set_square_corners(h: HWND, on: bool) {
     use windows::Win32::Graphics::Dwm::{DWMWA_WINDOW_CORNER_PREFERENCE, DwmSetWindowAttribute};
     // DWMWCP_DONOTROUND = 1, DWMWCP_DEFAULT = 0.
     let corner: u32 = if on { 1 } else { 0 };
@@ -562,6 +529,13 @@ pub fn set_seamless(h: HWND, on: bool) {
             4,
         );
     }
+}
+
+/// Square corners and a border painted in the window's background color, or back to
+/// Windows' defaults. Removing the border instead leaves a see-through band that shows
+/// the desktop (or Mica's tinted wallpaper) between snapped windows.
+pub fn set_seamless(h: HWND, on: bool) {
+    set_square_corners(h, on);
     if on {
         let base = if apps_use_light_theme() {
             (243, 243, 243)

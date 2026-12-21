@@ -314,25 +314,7 @@ impl Config {
         (id, true)
     }
 
-    pub fn load(path: &Path) -> Config {
-        match fs::read_to_string(path) {
-            Ok(text) => match serde_json::from_str::<Config>(strip_bom(&text)) {
-                Ok(mut c) => {
-                    c.migrate();
-                    c
-                }
-                Err(_) => {
-                    // Keep the broken file around instead of silently overwriting it.
-                    let _ = fs::copy(path, path.with_extension("json.broken"));
-                    Config::default()
-                }
-            },
-            Err(_) => Config::default(),
-        }
-    }
-
-    /// Like `load`, but reports a file that exists and can't be read or parsed instead of
-    /// falling back to defaults. A missing file is still a fresh default config.
+    /// Only a missing configuration is treated as a fresh install.
     pub fn try_load(path: &Path) -> Result<Config, String> {
         match fs::read_to_string(path) {
             Ok(text) => {

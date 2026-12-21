@@ -91,6 +91,7 @@ struct State {
     indicator: Option<HWND>,
     indicator_text: String,
     indicator_dpi: u32,
+    indicator_size: (i32, i32),
     indicator_visible: bool,
     pulse: Pulse,
 }
@@ -116,6 +117,7 @@ impl Default for State {
             indicator: None,
             indicator_text: String::new(),
             indicator_dpi: 96,
+            indicator_size: (0, 0),
             indicator_visible: false,
             pulse: Pulse {
                 hwnd: None,
@@ -199,6 +201,7 @@ fn target_alpha(m: &OverlayModel) -> f32 {
 
 pub fn show(model: OverlayModel) {
     let now = Instant::now();
+    let monitor = model.monitor;
     let hl_target = crate::geom::union_of(&model.zones, &model.highlight);
     struct Plan {
         overlay: Option<HWND>,
@@ -223,7 +226,11 @@ pub fn show(model: OverlayModel) {
         let reposition = s.model.as_ref().is_none_or(|m| m.monitor != model.monitor) || !s.visible;
         let base = model.base();
         let repaint_base = s.base_painted.as_ref() != Some(&base) || !was_visible;
-        let old_label = s.model.as_ref().and_then(|m| m.label.clone());
+        let label_changed = s.model.as_ref().is_none_or(|m| {
+            m.label != model.label
+                || m.highlight_color != model.highlight_color
+                || m.dpi != model.dpi
+        });
         let target = target_alpha(&model);
         let mut animating = false;
         if model.animate {
@@ -254,11 +261,11 @@ pub fn show(model: OverlayModel) {
         if model.animate && first {
             s.alpha_now = 0.0;
         }
-        let repaint_hl = old_label != model.label || !was_visible;
+        let repaint_hl = label_changed || !was_visible;
         if repaint_base {
             s.base_painted = Some(base);
         }
-        s.model = Some(model.clone());
+        s.model = Some(model);
         s.visible = true;
         s.hiding = false;
         s.hl_shown = s.hl_now.is_some();
@@ -278,7 +285,7 @@ pub fn show(model: OverlayModel) {
     unsafe {
         let _ = SetLayeredWindowAttributes(hwnd, colorkey(), plan.alpha, LWA_COLORKEY | LWA_ALPHA);
         if plan.reposition {
-            place(hwnd, model.monitor);
+            place(hwnd, monitor);
         }
         if plan.repaint_base {
             let _ = InvalidateRect(Some(hwnd), None, false);
@@ -321,7 +328,6 @@ fn release_buffer_if_idle() {
     });
     if !busy {
         crate::gdi::Painter::release_buffer();
-        crate::win::trim_memory();
     }
 }
 
@@ -361,6 +367,7 @@ pub fn hide() {
             SetTimer(Some(o), ANIM_TIMER, FRAME_MS, None);
         } else {
             let _ = ShowWindow(o, SW_HIDE);
+            release_buffer_if_idle();
             if let Some(h) = hl {
                 let _ = ShowWindow(h, SW_HIDE);
             }
@@ -382,6 +389,7 @@ pub fn hide_now() {
         if let Some(o) = windows.0 {
             let _ = KillTimer(Some(o), ANIM_TIMER);
             let _ = ShowWindow(o, SW_HIDE);
+            release_buffer_if_idle();
         }
         if let Some(h) = windows.1 {
             let _ = ShowWindow(h, SW_HIDE);
@@ -415,11 +423,7 @@ pub fn pulse(rect: Rect, color: (u8, u8, u8), dpi: u32) {
 }
 
 pub fn show_indicator(x: i32, y: i32, text: &str, dpi: u32) {
-    let px = (13 * dpi / 96) as i32;
-    let (tw, th) = measure(text, px, true);
-    let pad = (8 * dpi / 96) as i32;
-    let (w, h) = (tw + pad * 2, th + pad);
-    let (hwnd, first) = ST.with(|s| {
+    let (hwnd, first, (w, h)) = ST.with(|s| {
         let mut s = s.borrow_mut();
         if s.indicator.is_none() {
             s.indicator = create(windows::core::w!("ChoriZones.Indicator"));
@@ -430,11 +434,18 @@ pub fn show_indicator(x: i32, y: i32, text: &str, dpi: u32) {
             }
         }
         let changed = s.indicator_text != text || s.indicator_dpi != dpi;
-        s.indicator_text = text.to_string();
-        s.indicator_dpi = dpi;
+        if changed {
+            let px = (13 * dpi / 96) as i32;
+            let (tw, th) = measure(text, px, true);
+            let pad = (8 * dpi / 96) as i32;
+            let (w, h) = (tw + pad * 2, th + pad);
+            s.indicator_size = (w, h);
+            text.clone_into(&mut s.indicator_text);
+            s.indicator_dpi = dpi;
+        }
         let first = !s.indicator_visible;
         s.indicator_visible = true;
-        (s.indicator.map(|h| (h, changed)), first)
+        (s.indicator.map(|h| (h, changed)), first, s.indicator_size)
     });
     let Some((hwnd, changed)) = hwnd else { return };
     let off = (18 * dpi / 96) as i32;

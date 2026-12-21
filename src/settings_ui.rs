@@ -107,6 +107,9 @@ pub fn run() {
         return;
     }
 
+    let Some(cfg) = crate::app::load_or_report() else {
+        return;
+    };
     let zoom = window_zoom();
     let icon = egui::IconData {
         rgba: crate::icon::app_icon_rgba(64),
@@ -128,14 +131,13 @@ pub fn run() {
         Box::new(move |cc| {
             cc.egui_ctx.set_zoom_factor(zoom);
             px::install_fonts(&cc.egui_ctx);
-            Ok(Box::new(SettingsApp::new()))
+            Ok(Box::new(SettingsApp::new(cfg)))
         }),
     );
 }
 
 impl SettingsApp {
-    fn new() -> Self {
-        let cfg = Config::load(&config::config_path());
+    fn new(cfg: Config) -> Self {
         let (_, accent) = win::theme_colors(&cfg.settings);
         let mut s = Self {
             tab: Tab::General,
@@ -249,7 +251,7 @@ impl SettingsApp {
         }
         match fresh.save(&config::config_path()) {
             Ok(()) => {
-                crate::app::notify_main(1);
+                crate::app::notify_main(crate::app::command::RELOAD);
                 // Keep the text boxes as typed: rewriting them here would eat half-typed input.
                 self.saved = fresh.clone();
                 self.edit = fresh;
@@ -543,9 +545,12 @@ impl SettingsApp {
             cleared = px::button(ui, pal, "Forget").clicked();
         });
         if cleared {
-            let _ = std::fs::remove_file(config::positions_path());
-            crate::app::notify_main(2);
-            self.status = "Saved positions cleared".into();
+            self.status = if crate::app::forget_positions() {
+                "Saved positions cleared"
+            } else {
+                "Could not confirm deletion. Try again."
+            }
+            .into();
         }
     }
 
@@ -677,7 +682,7 @@ impl SettingsApp {
                         })
                         .inner;
                     if install.clicked() {
-                        crate::app::notify_main(5);
+                        crate::app::notify_main(crate::app::command::INSTALL);
                         if let Ok(mut u) = state.lock() {
                             u.installing = true;
                             u.install_started = Some(Instant::now());
@@ -865,9 +870,27 @@ impl eframe::App for SettingsApp {
         self.apply_texts();
         if self.dirty() || !self.changed_monitors.is_empty() {
             let since = *self.pending_since.get_or_insert_with(Instant::now);
-            if since.elapsed() >= APPLY_DELAY {
+            let closing = ctx.input(|i| i.viewport().close_requested());
+            if should_save(closing, since.elapsed()) {
                 self.pending_since = None;
                 self.save();
+                if closing && (self.dirty() || !self.changed_monitors.is_empty()) {
+                    use windows::Win32::UI::WindowsAndMessaging::{
+                        IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MessageBoxW,
+                    };
+                    let message = format!("{}\nClose without saving changes?", self.status);
+                    let discard = unsafe {
+                        MessageBoxW(
+                            None,
+                            &windows::core::HSTRING::from(message),
+                            windows::core::w!("ChoriZones Settings"),
+                            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+                        ) == IDYES
+                    };
+                    if !discard {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                    }
+                }
             } else {
                 ctx.request_repaint_after(APPLY_DELAY);
             }
@@ -875,4 +898,14 @@ impl eframe::App for SettingsApp {
             self.pending_since = None;
         }
     }
+}
+
+fn should_save(closing: bool, elapsed: Duration) -> bool {
+    closing || elapsed >= APPLY_DELAY
+}
+#[test]
+fn closing_flushes_pending_edits() {
+    assert!(should_save(true, Duration::ZERO));
+    assert!(!should_save(false, Duration::ZERO));
+    assert!(should_save(false, APPLY_DELAY));
 }

@@ -51,7 +51,7 @@ impl App {
             return;
         };
         let spacing = self.spacing_px(&m);
-        let target = Self::clip_to_outer_edges(&m, geom::zone_to_px(&zone, m.work, spacing));
+        let target = Monitor::clip_to_outer_edges(&m, geom::zone_to_px(&zone, m.work, spacing));
         if target != r {
             win::set_visible_rect(hwnd, target);
             // Windows may still be finishing its snap animation; check again shortly.

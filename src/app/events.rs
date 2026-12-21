@@ -202,15 +202,8 @@ pub(super) unsafe extern "system" fn wndproc(
         WM_TRAY => {
             let event = lp.0 as u32 & 0xffff;
             if event == WM_RBUTTONUP || event == WM_CONTEXTMENU {
-                if let Some(items) = with_app(|a| {
-                    a.refresh_monitors();
-                    a.tray_items()
-                }) {
-                    // The menu runs its own message loop, so the app state must not be borrowed here.
-                    let chosen = tray::show_menu(hwnd, &items);
-                    if chosen != 0 {
-                        with_app(|a| a.tray_command(chosen));
-                    }
+                if win::mod_down(config::ModKey::Shift) || !quick::show() {
+                    quick::menu(hwnd);
                 }
             } else if event == WM_LBUTTONDBLCLK {
                 open_settings();

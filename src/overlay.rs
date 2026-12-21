@@ -9,7 +9,7 @@
 // than always-on-top ends up hidden behind them. Windows' Snap Layouts bar stays visible
 // because ChoriZones hides the overlay over the bar's area (see in_windows_snap_strip).
 
-use crate::gdi::{Painter, TextAlign, ink_for, measure, mix};
+use crate::gdi::{Painter, TextAlign, Typeface, ink_for, measure, mix};
 use crate::geom::Rect;
 use std::cell::RefCell;
 use std::time::Instant;
@@ -436,7 +436,7 @@ pub fn show_indicator(x: i32, y: i32, text: &str, dpi: u32) {
         let changed = s.indicator_text != text || s.indicator_dpi != dpi;
         if changed {
             let px = (13 * dpi / 96) as i32;
-            let (tw, th) = measure(text, px, true);
+            let (tw, th) = measure(text, px, Typeface::Body);
             let pad = (8 * dpi / 96) as i32;
             let (w, h) = (tw + pad * 2, th + pad);
             s.indicator_size = (w, h);
@@ -594,11 +594,10 @@ fn paint_overlay(hwnd: HWND) {
     let p = Painter::begin(hwnd, mon.w(), mon.h());
     p.fill(Rect::new(0, 0, mon.w(), mon.h()), KEY);
     let s = |v: i32| (v as i64 * m.dpi as i64 / 96) as i32;
-    let radius = s(10);
     let ink = ink_for(m.zone_color);
     for (i, z) in m.zones.iter().enumerate() {
         let r = z.offset(-mon.l, -mon.t);
-        p.round_rect(r, m.zone_color, mix(m.zone_color, ink, 0.25), s(2), radius);
+        p.panel(r, m.zone_color, mix(m.zone_color, ink, 0.25), s(2));
         if m.numbers {
             let px = (r.h() / 4).min(s(64)).max(s(14));
             p.text(
@@ -606,7 +605,7 @@ fn paint_overlay(hwnd: HWND) {
                 &(i + 1).to_string(),
                 mix(m.zone_color, ink, 0.6),
                 px,
-                true,
+                Typeface::Body,
                 TextAlign::Center,
             );
         }
@@ -621,32 +620,46 @@ fn paint_overlay(hwnd: HWND) {
             let y = g.pos - mon.t;
             Rect::new(g.span.0 - mon.l, y - w / 2, g.span.1 - mon.l, y - w / 2 + w)
         };
-        p.round_rect(bar, m.highlight_color, m.highlight_color, 1, w);
+        p.panel(bar, m.highlight_color, m.highlight_color, 1);
         if !g.label.is_empty() {
             let px = s(15);
-            let (tw, th) = measure(&g.label, px, true);
+            let (tw, th) = measure(&g.label, px, Typeface::Body);
             let (bw, bh) = (tw + s(16), th + s(8));
             let (cx, cy) = bar.center();
-            // Pill next to the middle of the edge.
-            let pill = if g.vertical {
+            // Label next to the middle of the edge.
+            let label_rect = if g.vertical {
                 Rect::new(cx + s(10), cy - bh / 2, cx + s(10) + bw, cy - bh / 2 + bh)
             } else {
                 Rect::new(cx - bw / 2, cy + s(10), cx - bw / 2 + bw, cy + s(10) + bh)
             };
-            p.round_rect(pill, m.highlight_color, m.highlight_color, 1, s(8));
-            p.text(pill, &g.label, accent_ink, px, true, TextAlign::Center);
+            p.panel(label_rect, m.highlight_color, m.highlight_color, 1);
+            p.text(
+                label_rect,
+                &g.label,
+                accent_ink,
+                px,
+                Typeface::Body,
+                TextAlign::Center,
+            );
         }
     }
     if let Some(b) = &m.banner {
-        let (tw, th) = measure(b, s(20), true);
+        let (tw, th) = measure(b, s(24), Typeface::Title);
         let br = Rect::new(
             (mon.w() - tw) / 2 - s(20),
             s(40),
             (mon.w() + tw) / 2 + s(20),
             s(40) + th + s(20),
         );
-        p.round_rect(br, (24, 26, 30), m.highlight_color, s(2), radius);
-        p.text(br, b, (255, 255, 255), s(20), true, TextAlign::Center);
+        p.panel(br, (24, 26, 30), m.highlight_color, s(2));
+        p.text(
+            br,
+            b,
+            (255, 255, 255),
+            s(24),
+            Typeface::Title,
+            TextAlign::Center,
+        );
     }
 }
 
@@ -668,10 +681,10 @@ fn paint_highlight(hwnd: HWND) {
     };
     let s = |v: i32| (v as i64 * dpi as i64 / 96) as i32;
     let ink = ink_for(color);
-    p.round_rect(full, color, mix(color, ink, 0.45), s(2), s(10));
+    p.panel(full, color, mix(color, ink, 0.45), s(2));
     if let Some(label) = label {
         let lr = Rect::new(0, full.b - s(48), full.r, full.b - s(12));
-        p.text(lr, &label, ink, s(15), true, TextAlign::Center);
+        p.text(lr, &label, ink, s(15), Typeface::Body, TextAlign::Center);
     }
 }
 
@@ -685,12 +698,7 @@ fn paint_pulse(hwnd: HWND) {
     let p = Painter::begin(hwnd, w, h);
     p.fill(Rect::new(0, 0, w, h), KEY);
     let s = |v: i32| (v as i64 * dpi as i64 / 96) as i32;
-    p.ring(
-        Rect::new(s(3), s(3), w - s(3), h - s(3)),
-        color,
-        s(3),
-        s(14),
-    );
+    p.ring(Rect::new(s(3), s(3), w - s(3), h - s(3)), color, s(3));
 }
 
 fn paint_indicator(hwnd: HWND) {
@@ -710,7 +718,7 @@ fn paint_indicator(hwnd: HWND) {
         &text,
         (255, 255, 255),
         (13 * dpi / 96) as i32,
-        true,
+        Typeface::Body,
         TextAlign::Center,
     );
 }

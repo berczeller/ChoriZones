@@ -100,20 +100,13 @@ impl Painter {
         }
     }
 
-    pub fn round_rect(
-        &self,
-        r: Rect,
-        fill: (u8, u8, u8),
-        border: (u8, u8, u8),
-        border_w: i32,
-        radius: i32,
-    ) {
+    pub fn panel(&self, r: Rect, fill: (u8, u8, u8), border: (u8, u8, u8), border_w: i32) {
         unsafe {
             let br = CreateSolidBrush(rgb(fill));
             let pen = CreatePen(PS_INSIDEFRAME, border_w.max(1), rgb(border));
             let ob = SelectObject(self.dc, br.into());
             let op = SelectObject(self.dc, pen.into());
-            let _ = RoundRect(self.dc, r.l, r.t, r.r, r.b, radius, radius);
+            let _ = Rectangle(self.dc, r.l, r.t, r.r, r.b);
             SelectObject(self.dc, ob);
             SelectObject(self.dc, op);
             let _ = DeleteObject(br.into());
@@ -121,21 +114,49 @@ impl Painter {
         }
     }
 
-    /// Rounded outline with no fill.
-    pub fn ring(&self, r: Rect, color: (u8, u8, u8), width: i32, radius: i32) {
+    /// Rectangular outline with no fill.
+    pub fn ring(&self, r: Rect, color: (u8, u8, u8), width: i32) {
         unsafe {
             let pen = CreatePen(PS_INSIDEFRAME, width.max(1), rgb(color));
             let ob = SelectObject(self.dc, GetStockObject(NULL_BRUSH));
             let op = SelectObject(self.dc, pen.into());
-            let _ = RoundRect(self.dc, r.l, r.t, r.r, r.b, radius, radius);
+            let _ = Rectangle(self.dc, r.l, r.t, r.r, r.b);
             SelectObject(self.dc, ob);
             SelectObject(self.dc, op);
             let _ = DeleteObject(pen.into());
         }
     }
 
-    pub fn text(&self, r: Rect, s: &str, c: (u8, u8, u8), px: i32, bold: bool, align: TextAlign) {
-        draw_text(self.dc, r, s, c, px, bold, align);
+    pub fn text(
+        &self,
+        r: Rect,
+        s: &str,
+        c: (u8, u8, u8),
+        px: i32,
+        face: Typeface,
+        align: TextAlign,
+    ) {
+        let dc = self.dc;
+        unsafe {
+            let font = make_font(px, face);
+            let old = SelectObject(dc, font.into());
+            SetTextColor(dc, rgb(c));
+            let mut rc = to_win(r);
+            let mut text: Vec<u16> = wide(s);
+            text.pop();
+            let flags = match align {
+                TextAlign::Left => DT_LEFT | DT_VCENTER | DT_SINGLELINE,
+                TextAlign::Center => DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+            };
+            DrawTextW(
+                dc,
+                &mut text,
+                &mut rc,
+                flags | DT_NOPREFIX | DT_END_ELLIPSIS,
+            );
+            SelectObject(dc, old);
+            let _ = DeleteObject(font.into());
+        }
     }
 }
 
@@ -167,17 +188,52 @@ pub fn ink_for(c: (u8, u8, u8)) -> (u8, u8, u8) {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TextAlign {
+    Left,
     Center,
 }
 
-pub fn make_font(px: i32, bold: bool) -> HFONT {
+#[derive(Clone, Copy)]
+pub enum Typeface {
+    Title,
+    Body,
+}
+
+impl Typeface {
+    fn name(self) -> windows::core::PCWSTR {
+        // GDI keeps memory fonts private to this process and releases them at exit.
+        fn register(bytes: &'static [u8]) -> bool {
+            let mut count = 0;
+            unsafe {
+                !AddFontMemResourceEx(
+                    bytes.as_ptr().cast(),
+                    bytes.len() as u32,
+                    None,
+                    &raw mut count,
+                )
+                .is_invalid()
+                    && count > 0
+            }
+        }
+        static TITLE: std::sync::LazyLock<bool> =
+            std::sync::LazyLock::new(|| register(crate::fonts::TITLE));
+        static BODY: std::sync::LazyLock<bool> =
+            std::sync::LazyLock::new(|| register(crate::fonts::BODY));
+        match self {
+            Self::Title if *TITLE => windows::core::w!("Jersey 15"),
+            Self::Body if *BODY => windows::core::w!("Departure Mono"),
+            _ => windows::core::w!("Segoe UI"),
+        }
+    }
+}
+
+fn make_font(px: i32, face: Typeface) -> HFONT {
     unsafe {
         CreateFontW(
             -px.max(6),
             0,
             0,
             0,
-            if bold { 600 } else { 400 },
+            400,
             0,
             0,
             0,
@@ -186,46 +242,16 @@ pub fn make_font(px: i32, bold: bool) -> HFONT {
             CLIP_DEFAULT_PRECIS,
             CLEARTYPE_QUALITY,
             0,
-            windows::core::w!("Segoe UI"),
+            face.name(),
         )
     }
 }
 
-pub fn draw_text(
-    dc: HDC,
-    r: Rect,
-    s: &str,
-    c: (u8, u8, u8),
-    px: i32,
-    bold: bool,
-    align: TextAlign,
-) {
-    unsafe {
-        let font = make_font(px, bold);
-        let old = SelectObject(dc, font.into());
-        SetTextColor(dc, rgb(c));
-        let mut rc = to_win(r);
-        let mut text: Vec<u16> = wide(s);
-        text.pop();
-        let flags = match align {
-            TextAlign::Center => DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-        };
-        DrawTextW(
-            dc,
-            &mut text,
-            &mut rc,
-            flags | DT_NOPREFIX | DT_END_ELLIPSIS,
-        );
-        SelectObject(dc, old);
-        let _ = DeleteObject(font.into());
-    }
-}
-
 /// Size in pixels of a single line of text.
-pub fn measure(s: &str, px: i32, bold: bool) -> (i32, i32) {
+pub fn measure(s: &str, px: i32, face: Typeface) -> (i32, i32) {
     unsafe {
         let dc = CreateCompatibleDC(None);
-        let font = make_font(px, bold);
+        let font = make_font(px, face);
         let old = SelectObject(dc, font.into());
         let mut rc = RECT::default();
         let mut text: Vec<u16> = wide(s);
@@ -240,5 +266,31 @@ pub fn measure(s: &str, px: i32, bold: bool) -> (i32, i32) {
         let _ = DeleteObject(font.into());
         let _ = DeleteDC(dc);
         (rc.right - rc.left, rc.bottom - rc.top)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_selects_the_embedded_faces() {
+        for (face, expected) in [
+            (Typeface::Title, "Jersey 15"),
+            (Typeface::Body, "Departure Mono"),
+        ] {
+            let mut name = [0; 64];
+            unsafe {
+                let dc = CreateCompatibleDC(None);
+                let font = make_font(18, face);
+                let old = SelectObject(dc, font.into());
+                GetTextFaceW(dc, Some(&mut name));
+                SelectObject(dc, old);
+                let _ = DeleteObject(font.into());
+                let _ = DeleteDC(dc);
+            }
+            let end = name.iter().position(|&v| v == 0).unwrap_or(name.len());
+            assert_eq!(String::from_utf16_lossy(&name[..end]), expected);
+        }
     }
 }

@@ -19,7 +19,8 @@ I wanted FancyZones without installing all of PowerToys, and I never got the exa
 - Square corners and a border in the window's own background color, overlapping so no desktop shows between snapped windows.
 - Resizing a snapped window moves the shared edge of its neighbours too.
 - Position memory per app and per File Explorer folder, kept separately for each monitor setup (docked and undocked).
-- Saved layouts per monitor, switchable from the tray menu.
+- Preview each monitor's zones and pixel sizes in Settings. Start with Focus, Columns, Halves or Quarters and adjust the split and spacing.
+- Switch saved layouts from the tray or swap them between monitors.
 - Steps aside for Windows' own snapping, then gives those windows your spacing and corners.
 - Zone fade, gliding highlight and landing pulse, each of which can be turned off.
 - Colors follow your Windows accent color and light or dark mode, or pick your own.
@@ -47,10 +48,12 @@ Drag any window by its title bar and drop it on a zone. The starter layout has t
 
 | Action | How |
 |---|---|
-| Switch the layout on a monitor. | **Layout** in the tray menu. |
+| Switch the layout on a monitor. | Right-click the tray icon, pick a display and choose a layout in Quick Switch. |
+| Swap layouts between monitors. | Open **Settings > Layouts**, select a display and choose **Swap with**. |
+| Open the classic tray menu. | Hold `Shift` and right-click the tray icon, or choose **More** in Quick Switch. |
 | Open the zone editor. | **Edit zones** in the tray menu. |
 | Open settings. | Double-click the tray icon. |
-| Pause. | **Pause** in the tray menu. |
+| Pause. | **More > Pause** in Quick Switch. |
 
 ### Zone editor
 
@@ -81,7 +84,7 @@ Drag any window by its title bar and drop it on a zone. The starter layout has t
 **Author:** Tom Berczeller
 
 - Sausage icon from [Pixicons](https://www.pixicons.io/icons/sausage) by POC studio (MIT).
-- [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) and [Silkscreen](https://github.com/googlefonts/silkscreen) fonts (SIL Open Font License 1.1).
+- [Jersey 15](https://github.com/scfried/soft-type-jersey) and [Departure Mono](https://github.com/rektdeckard/departure-mono) fonts (SIL Open Font License 1.1).
 - [windows-rs](https://github.com/microsoft/windows-rs) by Microsoft.
 - [egui and eframe](https://github.com/emilk/egui) by Emil Ernerfeldt and contributors.
 - [serde](https://github.com/serde-rs/serde) and [serde_json](https://github.com/serde-rs/json) by David Tolnay and contributors.

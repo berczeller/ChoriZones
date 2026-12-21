@@ -40,14 +40,14 @@ The exe is built from these crates and their dependencies, almost all dual-licen
 | sha2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | png (build only) | MIT OR Apache-2.0 | https://github.com/image-rs/image-png |
 
-## Fonts in the settings window
+## Embedded fonts
 
-The settings window uses two pixel fonts, embedded in the exe. Their license texts are in `res/fonts/`.
+ChoriZones embeds two pixel fonts in the executable. Their license texts are in `res/fonts/`.
 
 | Font | Copyright | License |
 |---|---|---|
-| [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) | 2021 The Pixelify Sans Project Authors | SIL Open Font License 1.1 |
-| [Silkscreen](https://github.com/googlefonts/silkscreen) | 2001 The Silkscreen Project Authors | SIL Open Font License 1.1 |
+| [Jersey 15](https://github.com/scfried/soft-type-jersey) | 2023 The Soft Type Project Authors | SIL Open Font License 1.1 |
+| [Departure Mono](https://github.com/rektdeckard/departure-mono) | 2022–2024 Helena Zhang | SIL Open Font License 1.1 |
 
 egui's default fonts are embedded too, as fallbacks:
 

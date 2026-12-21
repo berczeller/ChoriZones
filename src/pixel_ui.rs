@@ -1,8 +1,6 @@
 // The settings window's pixel look: fonts, palette and hand-drawn widgets.
 //
-// Cards, buttons, fields and checkboxes have a one-step pixel notch on each corner,
-// drawn as two overlapping rectangles. The selected tab is fully square and the slider
-// knob is a plain square. Titles use Silkscreen, everything else Pixelify Sans.
+// Jersey 15 marks headings. Departure Mono carries labels, descriptions and values.
 
 use eframe::egui::{
     self, Align, Color32, FontData, FontDefinitions, FontFamily, FontId, Layout, Rect, Response,
@@ -10,9 +8,7 @@ use eframe::egui::{
 };
 use std::sync::Arc;
 
-/// Corner notch size and border width, in points.
-const NOTCH: f32 = 4.0;
-const BORDER: f32 = 2.0;
+const BORDER: f32 = 1.0;
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Pal {
@@ -68,38 +64,35 @@ impl Pal {
     }
 }
 
-pub fn silk() -> FontFamily {
-    FontFamily::Name("silk".into())
+fn title_family() -> FontFamily {
+    FontFamily::Name("Jersey 15".into())
 }
 
-/// Loads Pixelify Sans (body) and Silkscreen (titles), keeping egui's fonts as fallbacks.
+pub fn title(size: f32) -> FontId {
+    FontId::new(size, title_family())
+}
+
+/// Keep egui fonts available for glyphs missing from the pixel fonts.
 pub fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
-    fonts.font_data.insert(
-        "pixelify".into(),
-        Arc::new(FontData::from_static(include_bytes!(
-            "../res/fonts/PixelifySans.ttf"
-        ))),
-    );
-    fonts.font_data.insert(
-        "silkscreen".into(),
-        Arc::new(FontData::from_static(include_bytes!(
-            "../res/fonts/Silkscreen-Regular.ttf"
-        ))),
-    );
-    let mut fallback = fonts
-        .families
-        .get(&FontFamily::Proportional)
-        .cloned()
-        .unwrap_or_default();
-    fonts
-        .families
-        .entry(FontFamily::Proportional)
-        .or_default()
-        .insert(0, "pixelify".into());
-    let mut silk_list = vec!["silkscreen".to_string(), "pixelify".to_string()];
-    silk_list.append(&mut fallback);
-    fonts.families.insert(silk(), silk_list);
+    for (name, data) in [
+        ("Jersey 15", crate::fonts::TITLE),
+        ("Departure Mono", crate::fonts::BODY),
+    ] {
+        fonts
+            .font_data
+            .insert(name.into(), Arc::new(FontData::from_static(data)));
+    }
+    for family in [FontFamily::Proportional, FontFamily::Monospace] {
+        fonts
+            .families
+            .entry(family)
+            .or_default()
+            .insert(0, "Departure Mono".into());
+    }
+    let mut titles = fonts.families[&FontFamily::Proportional].clone();
+    titles.insert(0, "Jersey 15".into());
+    fonts.families.insert(title_family(), titles);
     ctx.set_fonts(fonts);
 }
 
@@ -142,20 +135,11 @@ pub fn apply_style(ctx: &egui::Context, pal: Pal, light: bool) {
     ctx.set_visuals(v);
     ctx.style_mut(|s| {
         s.text_styles = [
-            (TextStyle::Heading, FontId::new(22.0, silk())),
-            (TextStyle::Body, FontId::new(15.0, FontFamily::Proportional)),
-            (
-                TextStyle::Button,
-                FontId::new(15.0, FontFamily::Proportional),
-            ),
-            (
-                TextStyle::Small,
-                FontId::new(13.0, FontFamily::Proportional),
-            ),
-            (
-                TextStyle::Monospace,
-                FontId::new(13.0, FontFamily::Monospace),
-            ),
+            (TextStyle::Heading, title(30.0)),
+            (TextStyle::Body, FontId::proportional(13.0)),
+            (TextStyle::Button, FontId::proportional(13.0)),
+            (TextStyle::Small, FontId::proportional(11.0)),
+            (TextStyle::Monospace, FontId::monospace(13.0)),
         ]
         .into();
         s.spacing.item_spacing = vec2(8.0, 6.0);
@@ -164,48 +148,31 @@ pub fn apply_style(ctx: &egui::Context, pal: Pal, light: bool) {
     });
 }
 
-/// A rectangle with one-step pixel notches on its corners.
-fn notched(r: Rect, n: f32, color: Color32) -> [Shape; 2] {
-    [
-        Shape::rect_filled(
-            Rect::from_min_max(pos2(r.min.x + n, r.min.y), pos2(r.max.x - n, r.max.y)),
-            0.0,
-            color,
-        ),
-        Shape::rect_filled(
-            Rect::from_min_max(pos2(r.min.x, r.min.y + n), pos2(r.max.x, r.max.y - n)),
-            0.0,
-            color,
-        ),
-    ]
+fn panel(r: Rect, border: Color32, fill: Color32) -> Shape {
+    egui::epaint::RectShape::new(
+        r,
+        0,
+        fill,
+        Stroke::new(BORDER, border),
+        egui::StrokeKind::Inside,
+    )
+    .into()
 }
 
-/// A notched box with a border: the border shape, then the fill shape inside it.
-fn notched_box(r: Rect, n: f32, border: Color32, fill: Color32) -> Shape {
-    let mut v: Vec<Shape> = notched(r, n, border).into();
-    v.extend(notched(r.shrink(BORDER), (n - BORDER * 0.5).max(1.0), fill));
-    Shape::Vec(v)
-}
-
-/// Section title in Silkscreen.
 pub fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(2.0);
-    ui.label(egui::RichText::new(text.to_uppercase()).font(FontId::new(22.0, silk())));
+    ui.heading(text);
     ui.add_space(8.0);
 }
 
-/// Small Silkscreen label above a group of cards.
+/// Small heading above a group of cards.
 pub fn section(ui: &mut Ui, pal: Pal, text: &str) {
     ui.add_space(8.0);
-    ui.label(
-        egui::RichText::new(text.to_uppercase())
-            .font(FontId::new(11.0, silk()))
-            .color(pal.weak),
-    );
+    ui.label(egui::RichText::new(text).font(title(20.0)).color(pal.weak));
     ui.add_space(2.0);
 }
 
-/// A notched card around some content, full width.
+/// A card around some content, full width.
 pub fn card<R>(ui: &mut Ui, pal: Pal, add: impl FnOnce(&mut Ui) -> R) -> R {
     let bg = ui.painter().add(Shape::Noop);
     let inner = egui::Frame::NONE
@@ -214,10 +181,8 @@ pub fn card<R>(ui: &mut Ui, pal: Pal, add: impl FnOnce(&mut Ui) -> R) -> R {
             ui.set_width(ui.available_width());
             add(ui)
         });
-    ui.painter().set(
-        bg,
-        notched_box(inner.response.rect, NOTCH, pal.card_border, pal.card),
-    );
+    ui.painter()
+        .set(bg, panel(inner.response.rect, pal.card_border, pal.card));
     ui.add_space(4.0);
     inner.inner
 }
@@ -228,8 +193,8 @@ pub fn row(ui: &mut Ui, pal: Pal, title: &str, desc: Option<&str>, control: impl
         let full_w = ui.available_width();
         let text_w = (full_w - 260.0).max(180.0);
         let enabled = ui.is_enabled();
-        let body = FontId::new(15.0, FontFamily::Proportional);
-        let small = FontId::new(13.0, FontFamily::Proportional);
+        let body = TextStyle::Body.resolve(ui.style());
+        let small = TextStyle::Small.resolve(ui.style());
         let (title_c, desc_c) = if enabled {
             (pal.text, pal.weak)
         } else {
@@ -260,7 +225,7 @@ pub fn row(ui: &mut Ui, pal: Pal, title: &str, desc: Option<&str>, control: impl
     });
 }
 
-/// Checkbox: notched square, filled with an accent square when on.
+/// Checkbox: square, filled with an accent square when on.
 pub fn check(ui: &mut Ui, pal: Pal, value: &mut bool) -> Response {
     let size = 20.0;
     let (rect, mut resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
@@ -276,10 +241,10 @@ pub fn check(ui: &mut Ui, pal: Pal, value: &mut bool) -> Response {
             _ if resp.hovered() => pal.text,
             _ => pal.off,
         };
-        ui.painter().add(notched_box(rect, 2.0, edge, pal.card));
+        ui.painter().add(panel(rect, edge, pal.card));
         if *value {
             let c = if enabled { pal.accent } else { pal.track };
-            ui.painter().extend(notched(rect.shrink(5.0), 1.0, c));
+            ui.painter().rect_filled(rect.shrink(5.0), 0., c);
         }
     }
     resp
@@ -301,7 +266,7 @@ pub fn check_label(ui: &mut Ui, pal: Pal, value: &mut bool, text: &str) -> Respo
     .inner
 }
 
-/// Pixel slider: notched track, accent fill and a plain square knob. Shows the value with
+/// Pixel slider: track, accent fill and a plain square knob. Shows the value with
 /// a suffix to its right.
 pub fn slider(
     ui: &mut Ui,
@@ -334,12 +299,12 @@ pub fn slider(
         );
         let kx = rect.min.x + 8.0 + (rect.width() - 16.0) * t;
         let fill = if enabled { pal.accent } else { pal.off };
-        ui.painter().extend(notched(track, 2.0, pal.track));
-        ui.painter().extend(notched(
+        ui.painter().rect_filled(track, 0., pal.track);
+        ui.painter().rect_filled(
             Rect::from_min_max(track.min, pos2(kx, track.max.y)),
-            2.0,
+            0.,
             fill,
-        ));
+        );
         let knob = Rect::from_center_size(pos2(kx, rect.center().y), Vec2::splat(16.0));
         ui.painter().rect_filled(knob, 0.0, fill);
         if resp.hovered() || resp.dragged() {
@@ -354,13 +319,11 @@ pub fn slider(
     resp
 }
 
-/// Notched button with a Silkscreen label.
+/// Button with a square outline.
 pub fn button(ui: &mut Ui, pal: Pal, text: &str) -> Response {
-    let font = FontId::new(11.0, silk());
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_uppercase(), font, pal.text);
-    let size = galley.size() + vec2(28.0, 16.0);
+    let font = TextStyle::Button.resolve(ui.style());
+    let galley = ui.painter().layout_no_wrap(text.into(), font, pal.text);
+    let size = galley.size() + vec2(24.0, 12.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     if ui.is_rect_visible(rect) {
         let enabled = ui.is_enabled();
@@ -376,7 +339,7 @@ pub fn button(ui: &mut Ui, pal: Pal, text: &str) -> Response {
         } else {
             pal.control_border
         };
-        ui.painter().add(notched_box(rect, NOTCH, border, fill));
+        ui.painter().add(panel(rect, border, fill));
         let color = if enabled { pal.text } else { pal.off };
         let pos = rect.center() - galley.size() * 0.5;
         ui.painter().galley(pos, galley, color);
@@ -384,7 +347,7 @@ pub fn button(ui: &mut Ui, pal: Pal, text: &str) -> Response {
     resp
 }
 
-/// Wraps a widget in a notched control box drawn behind it.
+/// Wraps a widget in a control box drawn behind it.
 fn boxed(ui: &mut Ui, pal: Pal, add: impl FnOnce(&mut Ui) -> Response) -> Response {
     let bg = ui.painter().add(Shape::Noop);
     let resp = ui
@@ -403,14 +366,12 @@ fn boxed(ui: &mut Ui, pal: Pal, add: impl FnOnce(&mut Ui) -> Response) -> Respon
     } else {
         pal.control_border
     };
-    ui.painter().set(
-        bg,
-        notched_box(resp.rect.expand(2.0), NOTCH, border, pal.control),
-    );
+    ui.painter()
+        .set(bg, panel(resp.rect.expand(2.0), border, pal.control));
     resp
 }
 
-/// Notched dropdown.
+/// dropdown.
 pub fn combo<T: PartialEq + Copy>(
     ui: &mut Ui,
     pal: Pal,
@@ -443,7 +404,7 @@ pub fn combo<T: PartialEq + Copy>(
     resp
 }
 
-/// Notched single-line text field.
+/// single-line text field.
 pub fn text_field(ui: &mut Ui, pal: Pal, text: &mut String, width: f32) -> Response {
     boxed(ui, pal, |ui| {
         ui.add(
@@ -455,7 +416,7 @@ pub fn text_field(ui: &mut Ui, pal: Pal, text: &mut String, width: f32) -> Respo
     })
 }
 
-/// Notched multi-line text field.
+/// multi-line text field.
 pub fn text_area(ui: &mut Ui, pal: Pal, text: &mut String, width: f32, rows: usize) -> Response {
     boxed(ui, pal, |ui| {
         ui.add(
@@ -470,11 +431,11 @@ pub fn text_area(ui: &mut Ui, pal: Pal, text: &mut String, width: f32, rows: usi
 
 /// Sidebar tab: full-width, fully square accent block when selected.
 pub fn tab(ui: &mut Ui, pal: Pal, selected: bool, text: &str) -> Response {
-    let font = FontId::new(12.0, silk());
+    let font = TextStyle::Button.resolve(ui.style());
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
     if ui.is_rect_visible(rect) {
         let (fill, color) = if selected {
-            (Some(pal.accent), pal.accent_ink)
+            (Some(pal.bg.lerp_to_gamma(pal.accent, 0.16)), pal.text)
         } else if resp.hovered() {
             (Some(pal.card), pal.text)
         } else {
@@ -482,11 +443,18 @@ pub fn tab(ui: &mut Ui, pal: Pal, selected: bool, text: &str) -> Response {
         };
         if let Some(f) = fill {
             ui.painter().rect_filled(rect, 0.0, f);
+            if selected {
+                ui.painter().rect_filled(
+                    Rect::from_min_size(rect.min, vec2(3., rect.height())),
+                    0.,
+                    pal.accent,
+                );
+            }
         }
         ui.painter().text(
             pos2(rect.min.x + 12.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
-            text.to_uppercase(),
+            text,
             font,
             color,
         );
@@ -517,8 +485,8 @@ pub fn logo(ui: &mut Ui, pal: Pal) {
         ui.add_space(8.0);
         ui.add(egui::Image::new((tex.id(), Vec2::splat(22.0))));
         ui.label(
-            egui::RichText::new("CHORIZONES")
-                .font(FontId::new(12.0, silk()))
+            egui::RichText::new("ChoriZones")
+                .font(title(22.0))
                 .color(pal.text),
         );
     });

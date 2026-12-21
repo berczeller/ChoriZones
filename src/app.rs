@@ -4,6 +4,7 @@
 mod controls;
 mod dragging;
 mod events;
+mod quick;
 mod resizing;
 mod restoration;
 mod snapping;
@@ -403,13 +404,7 @@ impl App {
 
     /// Whether snapped windows should get square corners and no border right now.
     fn seamless_wanted(&self) -> bool {
-        let s = self.settings();
-        !s.paused
-            && match s.seamless {
-                config::Seamless::Auto => s.spacing <= 0,
-                config::Seamless::Always => true,
-                config::Seamless::Never => false,
-            }
+        self.settings().seamless_wanted()
     }
 
     /// Re-applies (or removes) the seamless look on every snapped window.
@@ -480,37 +475,12 @@ impl App {
         self.config.layout(id)
     }
 
-    /// Keeps zones that reach past the screen edge (the square-corner overlap) from
-    /// spilling onto a neighbouring monitor.
-    fn clip_to_outer_edges(m: &Monitor, mut r: Rect) -> Rect {
-        let (cx, cy) = r.center();
-        if r.l < m.rect.l && monitors::point_on_any(m.rect.l - 1, cy) {
-            r.l = m.rect.l;
-        }
-        if r.r > m.rect.r && monitors::point_on_any(m.rect.r, cy) {
-            r.r = m.rect.r;
-        }
-        if r.t < m.rect.t && monitors::point_on_any(cx, m.rect.t - 1) {
-            r.t = m.rect.t;
-        }
-        if r.b > m.rect.b && monitors::point_on_any(cx, m.rect.b) {
-            r.b = m.rect.b;
-        }
-        r
-    }
-
     fn zones_px(&self, mi: usize) -> Vec<Rect> {
         let Some(m) = self.monitors.get(mi) else {
             return Vec::new();
         };
-        let spacing = self.spacing_px(m);
         self.layout_for(m)
-            .map(|l| {
-                l.zones
-                    .iter()
-                    .map(|z| Self::clip_to_outer_edges(m, geom::zone_to_px(z, m.work, spacing)))
-                    .collect()
-            })
+            .map(|l| m.zone_rects(l, self.settings()))
             .unwrap_or_default()
     }
 
@@ -518,20 +488,9 @@ impl App {
         self.visuals.colors
     }
 
-    /// Spacing in pixels on a monitor. With square corners on and no positive spacing,
-    /// windows reach under their neighbours and past the screen edge by the width of
-    /// the border Windows removed: it stays as a see-through band (1 px at 100%,
-    /// 2 px at 125% to 200%), which would show the desktop between windows.
     fn spacing_px(&self, m: &Monitor) -> i32 {
-        let s = m.scale(self.settings().spacing);
-        let border = (m.dpi as i32 + 95) / 96;
-        if self.seamless_wanted() && s <= 0 {
-            s - 2 * border
-        } else {
-            s
-        }
+        m.spacing_px(self.settings())
     }
-
     fn mon_index_by_key(&self, key: &str) -> Option<usize> {
         self.monitors.iter().position(|m| m.key == key)
     }

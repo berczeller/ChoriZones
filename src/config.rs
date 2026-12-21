@@ -181,6 +181,15 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn seamless_wanted(&self) -> bool {
+        let s = self;
+        !s.paused
+            && match s.seamless {
+                Seamless::Auto => s.spacing <= 0,
+                Seamless::Always => true,
+                Seamless::Never => false,
+            }
+    }
     /// Parsed aspect ratios (width / height), skipping entries that don't parse.
     pub fn ratio_values(&self) -> Vec<(String, f64)> {
         self.ratios
@@ -285,6 +294,20 @@ impl Config {
             }
         }
         self.version = CONFIG_VERSION;
+    }
+
+    pub fn swap_layouts(&mut self, a: &str, b: &str) -> bool {
+        let (Some(&left), Some(&right)) =
+            (self.monitor_layouts.get(a), self.monitor_layouts.get(b))
+        else {
+            return false;
+        };
+        if left == right || self.layout(left).is_none() || self.layout(right).is_none() {
+            return false;
+        }
+        self.monitor_layouts.insert(a.into(), right);
+        self.monitor_layouts.insert(b.into(), left);
+        true
     }
 
     pub fn layout(&self, id: u32) -> Option<&Layout> {

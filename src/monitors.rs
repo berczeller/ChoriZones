@@ -22,6 +22,53 @@ pub struct Monitor {
 }
 
 impl Monitor {
+    pub fn zone_rects(
+        &self,
+        layout: &crate::config::Layout,
+        settings: &crate::config::Settings,
+    ) -> Vec<Rect> {
+        let spacing = self.spacing_px(settings);
+        layout
+            .zones
+            .iter()
+            .map(|z| {
+                Self::clip_to_outer_edges(self, crate::geom::zone_to_px(z, self.work, spacing))
+            })
+            .collect()
+    }
+    /// Spacing in pixels on a monitor. With square corners on and no positive spacing,
+    /// windows reach under their neighbours and past the screen edge by the width of
+    /// the border Windows removed: it stays as a see-through band (1 px at 100%,
+    /// 2 px at 125% to 200%), which would show the desktop between windows.
+    pub fn spacing_px(&self, settings: &crate::config::Settings) -> i32 {
+        let s = self.scale(settings.spacing);
+        let border = (self.dpi as i32 + 95) / 96;
+        if settings.seamless_wanted() && s <= 0 {
+            s - 2 * border
+        } else {
+            s
+        }
+    }
+
+    /// Keeps zones that reach past the screen edge (the square-corner overlap) from
+    /// spilling onto a neighbouring monitor.
+    pub fn clip_to_outer_edges(m: &Monitor, mut r: Rect) -> Rect {
+        let (cx, cy) = r.center();
+        if r.l < m.rect.l && point_on_any(m.rect.l - 1, cy) {
+            r.l = m.rect.l;
+        }
+        if r.r > m.rect.r && point_on_any(m.rect.r, cy) {
+            r.r = m.rect.r;
+        }
+        if r.t < m.rect.t && point_on_any(cx, m.rect.t - 1) {
+            r.t = m.rect.t;
+        }
+        if r.b > m.rect.b && point_on_any(cx, m.rect.b) {
+            r.b = m.rect.b;
+        }
+        r
+    }
+
     pub fn scale(&self, v: i32) -> i32 {
         (v as i64 * self.dpi as i64 / 96) as i32
     }

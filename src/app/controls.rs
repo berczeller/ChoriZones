@@ -114,7 +114,14 @@ impl App {
         {
             let keys: Vec<String> = self.monitors.iter().map(|m| m.key.clone()).collect();
             for k in keys {
-                self.reflow(&k, true);
+                // Studio moves boundaries without renumbering zones.
+                let id = self.config.monitor_layouts.get(&k);
+                let renumbered = id == old.monitor_layouts.get(&k)
+                    && id.is_some_and(|id| {
+                        old.layout(*id).map(|l| l.zones.len())
+                            != self.config.layout(*id).map(|l| l.zones.len())
+                    });
+                self.reflow(&k, renumbered);
             }
         }
         if was_paused != self.settings().paused {
@@ -242,17 +249,43 @@ impl App {
                 let mi = (id - menu_id::LAYOUT_BASE) / 100;
                 let li = (id - menu_id::LAYOUT_BASE) % 100;
                 if let (Some(m), Some(l)) = (self.monitors.get(mi), self.config.layouts.get(li)) {
-                    let key = m.key.clone();
-                    let name = l.name.clone();
-                    let layout_id = l.id;
-                    self.cancel_drag();
-                    self.config.monitor_layouts.insert(key.clone(), layout_id);
-                    self.save_config();
-                    self.reflow(&key, false);
-                    self.flash(mi, &format!("{}. {name}", li + 1));
+                    self.switch_layout(&m.key.clone(), l.id);
                 }
             }
             _ => {}
+        }
+    }
+
+    pub(super) fn switch_layout(&mut self, key: &str, id: u32) {
+        let Some(mi) = self.mon_index_by_key(key) else {
+            return;
+        };
+        let Some((li, layout)) = self
+            .config
+            .layouts
+            .iter()
+            .enumerate()
+            .find(|(_, l)| l.id == id)
+        else {
+            return;
+        };
+        let caption = format!("{}. {}", li + 1, layout.name);
+        self.cancel_drag();
+        self.config.monitor_layouts.insert(key.into(), id);
+        self.save_config();
+        self.reflow(key, false);
+        self.flash(mi, &caption);
+    }
+
+    pub(super) fn swap_displays(&mut self, key: &str, other: &str) {
+        if self.mon_index_by_key(key).is_none() || self.mon_index_by_key(other).is_none() {
+            return;
+        }
+        if self.config.swap_layouts(key, other) {
+            self.cancel_drag();
+            self.save_config();
+            self.reflow(key, false);
+            self.reflow(other, false);
         }
     }
 }

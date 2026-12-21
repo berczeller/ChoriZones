@@ -3,6 +3,7 @@
 mod app;
 mod config;
 mod editor;
+mod fonts;
 mod gdi;
 mod geom;
 mod icon;

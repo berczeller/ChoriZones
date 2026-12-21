@@ -3,6 +3,7 @@
 // ChoriZones.json a moment later and the background process reloads it, so what you
 // set is what you get, with no Save button. The look lives in pixel_ui.rs.
 
+mod studio;
 use crate::config::{self, Config, Layout, ModKey, Seamless, Settings, UpdateMode};
 use crate::monitors::{self, Monitor};
 use crate::pixel_ui::{self as px, Pal};
@@ -25,8 +26,8 @@ struct UpdateUi {
 
 const TITLE: &str = "ChoriZones Settings";
 /// The settings window has one fixed size (in points) so its layout never shifts.
-const WINDOW_W: f32 = 880.0;
-const WINDOW_H: f32 = 620.0;
+const WINDOW_W: f32 = 960.0;
+const WINDOW_H: f32 = 658.0;
 
 /// Extra zoom so the fixed-size window doesn't end up tiny on very high-resolution
 /// screens running at 100% scaling: it is at least about half the screen's height.
@@ -37,7 +38,13 @@ fn window_zoom() -> f32 {
     };
     let native = m.dpi as f32 / 96.0;
     let wanted = m.work.h() as f32 * 0.5 / WINDOW_H;
-    (wanted / native).clamp(1.0, 2.5)
+    let fit_width = (m.work.w() as f32 / native - 20.) / WINDOW_W;
+    let fit_height = (m.work.h() as f32 / native - 48.) / WINDOW_H;
+    (wanted / native)
+        .clamp(1., 2.5)
+        .min(fit_width)
+        .min(fit_height)
+        .max(0.5)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -69,6 +76,8 @@ const UPDATE_MODES: [(UpdateMode, &str); 3] = [
 
 struct SettingsApp {
     tab: Tab,
+    studio: studio::Studio,
+    had_focus: bool,
     saved: Config,
     edit: Config,
     monitors: Vec<Monitor>,
@@ -138,9 +147,11 @@ pub fn run() {
 
 impl SettingsApp {
     fn new(cfg: Config) -> Self {
-        let (_, accent) = win::theme_colors(&cfg.settings);
+        let accent = (237, 117, 72);
         let mut s = Self {
-            tab: Tab::General,
+            tab: Tab::Layouts,
+            studio: Default::default(),
+            had_focus: false,
             saved: cfg.clone(),
             original: cfg.clone(),
             pending_since: None,
@@ -187,8 +198,7 @@ impl SettingsApp {
 
     fn save(&mut self) {
         self.apply_texts();
-        // Merge with what is on disk now: zones are only edited in the zone editor, and the
-        // background process may have added layouts or switched them while this was open.
+        // Preserve edits made by the full-screen editor and the tray while Settings was open.
         // If the file can't be read right now (the background process may be replacing it),
         // try again on the next change rather than writing defaults over it.
         let mut fresh = match Config::try_load(&config::config_path()) {
@@ -215,17 +225,15 @@ impl SettingsApp {
             .map(|l| l.id)
             .filter(|id| self.edit.layout(*id).is_none())
             .collect();
-        let mut layouts: Vec<Layout> = Vec::new();
+        let mut layouts = Vec::new();
         for l in &self.edit.layouts {
-            if let Some(f) = fresh.layout(l.id) {
-                layouts.push(Layout {
-                    id: l.id,
-                    name: l.name.clone(),
-                    zones: f.zones.clone(),
-                });
-            } else if self.original.layout(l.id).is_some() {
-                // Deleted earlier in this session and brought back by Revert.
-                layouts.push(l.clone());
+            match merge_layout(l, self.saved.layout(l.id), fresh.layout(l.id)) {
+                Ok(Some(layout)) => layouts.push(layout),
+                Ok(None) => {}
+                Err(message) => {
+                    self.status = message.into();
+                    return;
+                }
             }
         }
         // Layouts created elsewhere while this window was open go at the end.
@@ -260,6 +268,32 @@ impl SettingsApp {
             }
             Err(e) => self.status = format!("Could not save: {e}"),
         }
+    }
+}
+
+fn merge_layout(
+    edit: &Layout,
+    saved: Option<&Layout>,
+    disk: Option<&Layout>,
+) -> Result<Option<Layout>, &'static str> {
+    match (saved, disk) {
+        (Some(old), Some(fresh)) => {
+            let mut merged = edit.clone();
+            if edit.zones == old.zones {
+                merged.zones.clone_from(&fresh.zones);
+            } else if fresh.zones != old.zones && fresh.zones != edit.zones {
+                return Err("Layout changed in the editor. Reopen Settings to review it.");
+            }
+            if edit.name == old.name {
+                merged.name.clone_from(&fresh.name);
+            }
+            Ok(Some(merged))
+        }
+        (Some(_), None) => Ok(None),
+        (None, Some(fresh)) if edit != fresh => {
+            Err("A layout was added elsewhere. Reopen Settings to refresh.")
+        }
+        _ => Ok(Some(edit.clone())),
     }
 }
 
@@ -554,84 +588,6 @@ impl SettingsApp {
         }
     }
 
-    fn layouts(&mut self, ui: &mut egui::Ui) {
-        let pal = self.pal;
-        px::heading(ui, "Layout");
-        ui.label(
-            RichText::new(
-                "Zones are edited in the zone editor. Here you rename, reorder and assign layouts.",
-            )
-            .small()
-            .color(pal.weak),
-        );
-        ui.add_space(6.0);
-        let mut action: Option<(usize, i32)> = None;
-        let count = self.edit.layouts.len();
-        for (i, l) in self.edit.layouts.iter_mut().enumerate() {
-            px::card(ui, pal, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(format!("{}.", i + 1));
-                    px::text_field(ui, pal, &mut l.name, 220.0);
-                    ui.label(
-                        RichText::new(format!("{} zones", l.zones.len()))
-                            .small()
-                            .color(pal.weak),
-                    );
-                    ui.with_layout(ULayout::right_to_left(Align::Center), |ui| {
-                        if ui
-                            .add_enabled_ui(count > 1, |ui| px::button(ui, pal, "Delete"))
-                            .inner
-                            .clicked()
-                        {
-                            action = Some((i, 0));
-                        }
-                        if ui
-                            .add_enabled_ui(i + 1 < count, |ui| px::button(ui, pal, "Down"))
-                            .inner
-                            .clicked()
-                        {
-                            action = Some((i, 1));
-                        }
-                        if ui
-                            .add_enabled_ui(i > 0, |ui| px::button(ui, pal, "Up"))
-                            .inner
-                            .clicked()
-                        {
-                            action = Some((i, -1));
-                        }
-                    });
-                });
-            });
-        }
-        if let Some((i, d)) = action {
-            if d == 0 {
-                self.edit.layouts.remove(i);
-            } else {
-                let j = (i as i32 + d) as usize;
-                self.edit.layouts.swap(i, j);
-            }
-        }
-        px::section(ui, pal, "Per monitor");
-        let options: Vec<(u32, String)> = self
-            .edit
-            .layouts
-            .iter()
-            .map(|l| (l.id, l.name.clone()))
-            .collect();
-        let opts: Vec<(u32, &str)> = options.iter().map(|(id, n)| (*id, n.as_str())).collect();
-        for m in &self.monitors {
-            let mut chosen = self.edit.monitor_layouts.get(&m.key).copied().unwrap_or(0);
-            let before = chosen;
-            px::row(ui, pal, &m.name, None, |ui| {
-                px::combo(ui, pal, &m.key, &mut chosen, &opts);
-            });
-            if chosen != before && chosen != 0 {
-                self.edit.monitor_layouts.insert(m.key.clone(), chosen);
-                self.changed_monitors.insert(m.key.clone());
-            }
-        }
-    }
-
     fn updates(&mut self, ui: &mut egui::Ui) {
         let pal = self.pal;
         px::heading(ui, "Updates");
@@ -727,8 +683,8 @@ impl SettingsApp {
         px::heading(ui, "About");
         px::card(ui, pal, |ui| {
             ui.label(
-                RichText::new(format!("CHORIZONES {}", env!("CARGO_PKG_VERSION")))
-                    .font(egui::FontId::new(16.0, px::silk())),
+                RichText::new(format!("ChoriZones {}", env!("CARGO_PKG_VERSION")))
+                    .font(px::title(24.0)),
             );
             ui.label("A lightweight, portable and standalone alternative to FancyZones.");
             ui.label("Made by Tom Berczeller.");
@@ -742,17 +698,40 @@ impl SettingsApp {
                     .color(pal.weak),
             );
             ui.label(
-                RichText::new("Pixelify Sans and Silkscreen fonts (SIL Open Font License 1.1).")
+                RichText::new("Jersey 15 and Departure Mono fonts (SIL Open Font License 1.1).")
                     .small()
                     .color(pal.weak),
             );
+            for (name, license) in [
+                ("Jersey 15", include_str!("../res/fonts/OFL-Jersey15.txt")),
+                (
+                    "Departure Mono",
+                    include_str!("../res/fonts/OFL-DepartureMono.txt"),
+                ),
+            ] {
+                ui.collapsing(format!("{name} license"), |ui| {
+                    ui.label(RichText::new(license).small());
+                });
+            }
         });
     }
 }
 
 impl eframe::App for SettingsApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let (_, accent) = win::theme_colors(&self.edit.settings);
+        let focused = ctx.input(|i| i.focused);
+        if focused && !self.had_focus && !self.dirty() && self.changed_monitors.is_empty() {
+            self.monitors = monitors::enumerate();
+            if let Ok(fresh) = Config::try_load(&config::config_path())
+                && fresh != self.saved
+            {
+                self.saved = fresh.clone();
+                self.edit = fresh;
+                self.sync_texts();
+            }
+        }
+        self.had_focus = focused;
+        let accent = (237, 117, 72);
         let light = self.edit.settings.use_system_colors && win::apps_use_light_theme();
         if self.applied_look != Some((accent, light)) {
             self.applied_look = Some((accent, light));
@@ -772,11 +751,11 @@ impl eframe::App for SettingsApp {
                 px::logo(ui, pal);
                 ui.add_space(14.0);
                 for (t, name) in [
+                    (Tab::Layouts, "Layouts"),
                     (Tab::General, "General"),
                     (Tab::Snapping, "Snapping"),
                     (Tab::Steps, "Steps"),
                     (Tab::Memory, "Position"),
-                    (Tab::Layouts, "Layout"),
                     (Tab::Updates, "Updates"),
                     (Tab::About, "About"),
                 ] {

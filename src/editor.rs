@@ -2,7 +2,7 @@
 // resized in ratio steps, split, merged and deleted.
 
 use crate::config::{Layout, Settings, Zone};
-use crate::gdi::{Painter, TextAlign, measure, mix};
+use crate::gdi::{Painter, TextAlign, Typeface, measure, mix};
 use crate::geom::{self, Rect, StepInput};
 use crate::monitors::Monitor;
 use crate::win::{self, wide};
@@ -802,7 +802,7 @@ fn paint(hwnd: HWND) {
         } else {
             mix(zone_c, white, 0.3)
         };
-        p.round_rect(r, fill, border, s(2), s(10));
+        p.panel(r, fill, border, s(2));
         let num_px = (r.h() / 5).clamp(s(14), s(56));
         let label_px = s(14);
         let (cx, cy) = r.center();
@@ -811,7 +811,7 @@ fn paint(hwnd: HWND) {
             &(i + 1).to_string(),
             mix(fill, white, 0.8),
             num_px,
-            true,
+            Typeface::Body,
             TextAlign::Center,
         );
         if settings.show_aspect_indicator {
@@ -825,13 +825,13 @@ fn paint(hwnd: HWND) {
                 &geom::aspect_label(r.w(), r.h(), &ratio_names),
                 mix(fill, white, 0.65),
                 label_px,
-                false,
+                Typeface::Body,
                 TextAlign::Center,
             );
         }
         let _ = cx;
     }
-    // While an edge is dragged in steps, a pill on that edge names the ratio the zone
+    // While an edge is dragged in steps, a label on that edge names the ratio the zone
     // will have (no lines across the screen).
     if !guides.is_empty()
         && let Some(&(i, sd)) = dragged.first()
@@ -842,10 +842,10 @@ fn paint(hwnd: HWND) {
         let label = geom::aspect_label(sized.w(), sized.h(), &ratio_names);
         let label = label.split(" · ").next().unwrap_or_default().to_string();
         let px = s(15);
-        let (tw, th) = measure(&label, px, true);
+        let (tw, th) = measure(&label, px, Typeface::Body);
         let (bw, bh) = (tw + s(16), th + s(8));
         let (cx, cy) = raw.center();
-        let pill = match sd {
+        let label_rect = match sd {
             Side::L => Rect::new(
                 raw.l + s(10),
                 cy - bh / 2,
@@ -871,13 +871,13 @@ fn paint(hwnd: HWND) {
                 raw.b - s(10),
             ),
         };
-        p.round_rect(pill, accent, accent, 1, s(8));
+        p.panel(label_rect, accent, accent, 1);
         p.text(
-            pill,
+            label_rect,
             &label,
             crate::gdi::ink_for(accent),
             px,
-            true,
+            Typeface::Body,
             TextAlign::Center,
         );
     }
@@ -918,15 +918,14 @@ fn paint(hwnd: HWND) {
     let px = s(13);
     let widths: Vec<i32> = lines
         .iter()
-        .enumerate()
-        .map(|(k, l)| measure(l, px, k == 0).0)
+        .map(|l| measure(l, px, Typeface::Body).0)
         .collect();
-    let lh = measure("Ag", px, false).1;
+    let lh = measure("Ag", px, Typeface::Body).1;
     let bw = (widths.iter().copied().max().unwrap_or(0) + s(32)).min(work.w() - s(24));
     let bx = work.l + (work.w() - bw) / 2;
     let by = work.t + s(14);
     let bar = Rect::new(bx, by, bx + bw, by + lh * 2 + s(20));
-    p.round_rect(bar, (24, 26, 30), accent, s(1), s(10));
+    p.panel(bar, (24, 26, 30), accent, s(1));
     for (k, l) in lines.iter().enumerate() {
         let t = by + s(10) + lh * k as i32;
         p.text(
@@ -934,7 +933,7 @@ fn paint(hwnd: HWND) {
             l,
             white,
             px,
-            k == 0,
+            Typeface::Body,
             TextAlign::Center,
         );
     }

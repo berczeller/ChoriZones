@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.3] - 2026-12-21
+
+### Fixed
+- Disconnecting a monitor or switching layouts during a drag cancels the drop safely.
+- Closing Settings saves pending changes. If saving fails, you can keep editing or discard the changes.
+- ChoriZones leaves unreadable settings files untouched and reports failures when clearing saved positions.
+- Turning off position restoration cancels pending restores.
+
+### Changed
+- Dragging reuses theme colors and resize steps and skips repeated previews of the same selection.
+- Windows without a saved position skip the scan for other open windows.
+- Delayed tasks run in deadline order. ChoriZones releases idle drawing buffers and leaves memory paging to Windows.
+
 ## [0.1.2] - 2026-12-08
 
 ### Fixed
@@ -40,6 +53,7 @@ All notable changes to this project are documented here. The format is based on
 - Pixel-styled settings window with Pixelify Sans and Silkscreen, in the Windows accent color.
 - Settings window, launch at startup, portable mode and pause from the tray.
 
+[0.1.3]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.3
 [0.1.2]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.2
 [0.1.1]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.1
 [0.1.0]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.0

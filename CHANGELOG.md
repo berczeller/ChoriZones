@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-21
+
+### Added
+- Choose Dark, White, Lagoon, Midnight, Orchid, Forest or Honey in **Settings > General**. Settings, Quick Switch and the zone editor share the same palette.
+
+### Changed
+- Settings has a square title bar with the ChoriZones icon, name and pixel-style minimize and close buttons.
+- Dark is the default palette. Windows color changes no longer affect the app. You can still choose custom zone and highlight colors.
+
+### Fixed
+- Changing a display's resolution no longer creates another starter layout. A new single-monitor setup starts with one layout named Default.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added
@@ -65,6 +77,7 @@ All notable changes to this project are documented here. The format is based on
 - Pixel-styled settings window with Pixelify Sans and Silkscreen, in the Windows accent color.
 - Settings window, launch at startup, portable mode and pause from the tray.
 
+[0.3.0]: https://github.com/berczeller/ChoriZones/releases/tag/0.3.0
 [0.2.0]: https://github.com/berczeller/ChoriZones/releases/tag/0.2.0
 [0.1.3]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.3
 [0.1.2]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.2

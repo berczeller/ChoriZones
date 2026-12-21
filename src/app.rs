@@ -264,9 +264,7 @@ pub fn run(updated: bool) {
 
     let monitors = monitors::enumerate();
     let mut changed = !config::config_path().exists();
-    for m in &monitors {
-        changed |= config.ensure_monitor_layout(&m.key, &m.name).1;
-    }
+    changed |= config.ensure_layouts(&monitors);
     if changed && let Err(e) = config.save(&config::config_path()) {
         win::log(&format!("could not save config: {e}"));
     }
@@ -450,7 +448,9 @@ impl App {
 
     fn refresh_monitors(&mut self) {
         self.replace_monitors(monitors::enumerate());
-        self.ensure_layouts();
+        if self.config.ensure_layouts(&self.monitors) {
+            self.save_config();
+        }
     }
     fn replace_monitors(&mut self, next: Vec<Monitor>) {
         if next != self.monitors {
@@ -460,16 +460,6 @@ impl App {
         self.monitors = next;
         self.fingerprint = monitors::fingerprint(&self.monitors);
     }
-    fn ensure_layouts(&mut self) {
-        let mut changed = false;
-        for m in &self.monitors {
-            changed |= self.config.ensure_monitor_layout(&m.key, &m.name).1;
-        }
-        if changed {
-            self.save_config();
-        }
-    }
-
     fn layout_for(&self, mon: &Monitor) -> Option<&Layout> {
         let id = *self.config.monitor_layouts.get(&mon.key)?;
         self.config.layout(id)

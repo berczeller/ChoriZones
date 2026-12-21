@@ -262,6 +262,10 @@ impl Default for Config {
     }
 }
 
+fn device(key: &str) -> &str {
+    key.rsplit_once('_').map_or(key, |(device, _)| device)
+}
+
 impl Config {
     /// Brings older config files up to date. Only values the user never changed are
     /// replaced, so custom choices survive.
@@ -322,19 +326,38 @@ impl Config {
         self.layouts.iter().map(|l| l.id).max().unwrap_or(0) + 1
     }
 
-    /// The layout for a monitor, creating a starter layout the first time a monitor shows up.
-    /// Returns true in the second value when the config changed.
-    pub fn ensure_monitor_layout(&mut self, monitor_key: &str, display_name: &str) -> (u32, bool) {
-        if let Some(&id) = self.monitor_layouts.get(monitor_key)
-            && self.layout(id).is_some()
-        {
-            return (id, false);
+    /// Window positions depend on resolution, but a layout uses normalized coordinates.
+    pub fn ensure_layouts(&mut self, monitors: &[crate::monitors::Monitor]) -> bool {
+        let mut changed = false;
+        for m in monitors {
+            if self
+                .monitor_layouts
+                .get(&m.key)
+                .is_some_and(|id| self.layout(*id).is_some())
+            {
+                continue;
+            }
+            let previous = self.monitor_layouts.iter().find_map(|(key, &id)| {
+                (device(key) == device(&m.key) && self.layout(id).is_some()).then_some(id)
+            });
+            let id = if let Some(id) = previous {
+                id
+            } else if monitors.len() == 1 && self.layouts.len() == 1 {
+                self.layouts[0].id
+            } else {
+                let id = self.next_layout_id();
+                let name = if monitors.len() == 1 && self.layouts.is_empty() {
+                    "Default"
+                } else {
+                    m.name.split(" (").next().unwrap_or(&m.name)
+                };
+                self.layouts.push(Layout::starter(id, name.into()));
+                id
+            };
+            self.monitor_layouts.insert(m.key.clone(), id);
+            changed = true;
         }
-        let id = self.next_layout_id();
-        self.layouts
-            .push(Layout::starter(id, display_name.to_string()));
-        self.monitor_layouts.insert(monitor_key.to_string(), id);
-        (id, true)
+        changed
     }
 
     /// Only a missing configuration is treated as a fresh install.
@@ -486,14 +509,48 @@ mod tests {
         assert_eq!(c.settings.spacing, 3);
     }
 
+    fn display(number: u32, width: i32) -> crate::monitors::Monitor {
+        let rect = crate::geom::Rect::new(0, 0, width, 1080);
+        crate::monitors::Monitor {
+            handle: number as isize,
+            key: format!("DISPLAY{number}_{width}x1080"),
+            name: format!("Display {number} ({width}\u{d7}1080)"),
+            dpi: 96,
+            primary: number == 1,
+            rect,
+            work: rect,
+        }
+    }
+
     #[test]
-    fn monitor_gets_starter_layout_once() {
+    fn one_screen_keeps_one_starter_across_resolution_changes() {
         let mut c = Config::default();
-        let (a, changed) = c.ensure_monitor_layout("DISPLAY1_1920x1080", "Display 1");
-        assert!(changed);
-        let (b, changed) = c.ensure_monitor_layout("DISPLAY1_1920x1080", "Display 1");
-        assert!(!changed);
-        assert_eq!(a, b);
-        assert_eq!(c.layout(a).unwrap().zones.len(), 3);
+        assert!(!c.ensure_layouts(&[]));
+        assert!(c.ensure_layouts(&[display(1, 1920)]));
+        assert!(!c.ensure_layouts(&[display(1, 1920)]));
+        assert!(c.ensure_layouts(&[display(1, 2560)]));
+        assert_eq!(c.layouts.len(), 1);
+        assert_eq!(c.layouts[0].name, "Default");
+        assert_eq!(c.layouts[0].zones.len(), 3);
+        assert_eq!(
+            c.monitor_layouts["DISPLAY1_1920x1080"],
+            c.monitor_layouts["DISPLAY1_2560x1080"]
+        );
+    }
+
+    #[test]
+    fn additional_displays_keep_their_own_assignments_after_reconnecting() {
+        let mut c = Config::default();
+        c.ensure_layouts(&[display(1, 1920), display(2, 1920)]);
+        let first = c.monitor_layouts["DISPLAY1_1920x1080"];
+        let second = c.monitor_layouts["DISPLAY2_1920x1080"];
+        assert_ne!(first, second);
+        c.layouts.push(Layout::starter(3, "Work".into()));
+        c.monitor_layouts.insert("DISPLAY1_1920x1080".into(), 3);
+        c.ensure_layouts(&[display(1, 2560)]);
+        assert_eq!(c.monitor_layouts["DISPLAY1_2560x1080"], 3);
+        c.ensure_layouts(&[display(2, 2560), display(1, 2560)]);
+        assert_eq!(c.monitor_layouts["DISPLAY2_2560x1080"], second);
+        assert_eq!(c.layouts.len(), 3);
     }
 }

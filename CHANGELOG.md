@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-21
+
+### Added
+- Pixel Studio opens in Settings with a preview of each monitor's zones and their exact pixel sizes.
+- Start a layout from Focus, Columns, Halves or Quarters. Select a zone to adjust a shared column split, or change the spacing between zones.
+- Right-click the tray icon to open Quick Switch. Choose a layout from its thumbnail or swap layouts between displays.
+- Hold Shift and right-click the tray icon to open the classic menu. You can also choose More in Quick Switch.
+
+### Changed
+- Settings and Quick Switch use square corners, Jersey 15 for headings and Departure Mono for labels and controls.
+- Settings picks up layout changes from the tray and zone editor when you return to the window.
+
 ## [0.1.3] - 2026-12-21
 
 ### Fixed
@@ -53,6 +65,7 @@ All notable changes to this project are documented here. The format is based on
 - Pixel-styled settings window with Pixelify Sans and Silkscreen, in the Windows accent color.
 - Settings window, launch at startup, portable mode and pause from the tray.
 
+[0.2.0]: https://github.com/berczeller/ChoriZones/releases/tag/0.2.0
 [0.1.3]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.3
 [0.1.2]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.2
 [0.1.1]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.1

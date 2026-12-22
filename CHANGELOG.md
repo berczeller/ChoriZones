@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-22
+
+### Added
+- Turn on **Solid gaps** in **Settings > Snapping** to fill the space around snapped windows with the palette accent or a custom color. Set spacing above 0 px to enable it.
+
+### Changed
+- Spacing now ranges from 0 to 25 px. On upgrade, negative values become 0 and values above 25 become 25.
+- Choose Chorizo, Jamonada, Arrollado, Garlic, Pebre or Italiano in **Settings > General**. Honey becomes Arrollado. The other 0.3.0 palettes switch to Chorizo, the new default.
+- The logos in Settings and Quick Switch follow the selected palette. The tray icon has a hollow outline.
+
+### Fixed
+- Long layout names now shrink to fit their tiles and end with an ellipsis if needed.
+- Sliders and checkboxes line up more precisely at fractional display scaling.
+- Gap colors and borders follow snapped windows when you resize them or swap layouts in Quick Switch.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
@@ -77,6 +92,7 @@ All notable changes to this project are documented here. The format is based on
 - Pixel-styled settings window with Pixelify Sans and Silkscreen, in the Windows accent color.
 - Settings window, launch at startup, portable mode and pause from the tray.
 
+[0.4.0]: https://github.com/berczeller/ChoriZones/releases/tag/0.4.0
 [0.3.0]: https://github.com/berczeller/ChoriZones/releases/tag/0.3.0
 [0.2.0]: https://github.com/berczeller/ChoriZones/releases/tag/0.2.0
 [0.1.3]: https://github.com/berczeller/ChoriZones/releases/tag/0.1.3

@@ -2,7 +2,7 @@
 
 # ChoriZones
 
-![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-1a9fff?style=flat-square) ![Language](https://img.shields.io/badge/Rust-2024-c4a7ff?style=flat-square) ![Version](https://img.shields.io/badge/version-0.3.0-ffc36b?style=flat-square) ![License](https://img.shields.io/badge/license-MIT-6fd6a0?style=flat-square)
+![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-1a9fff?style=flat-square) ![Language](https://img.shields.io/badge/Rust-2024-c4a7ff?style=flat-square) ![Version](https://img.shields.io/badge/version-0.4.0-ffc36b?style=flat-square) ![License](https://img.shields.io/badge/license-MIT-6fd6a0?style=flat-square)
 
 ---
 
@@ -16,14 +16,15 @@ I wanted FancyZones without installing all of PowerToys, and I never got the exa
 - Zone edges step between halves, thirds, aspect ratios (1:1, 4:3, 16:9, 21:9 or your own list) and other zone edges. Hold `Alt` for a pixel-exact size.
 - The dragged edge lights up with the ratio it will land on.
 - Aspect ratio and size indicator while snapping and resizing, like `16:9 · 1920×1080`.
-- Square corners and a border in the window's own background color, overlapping so no desktop shows between snapped windows.
+- Use square corners and a border that matches the window's background.
+- Set spacing from 0 to 25 px in **Settings > Snapping**. Turn on **Solid gaps** to fill the space around snapped windows with the palette accent or a custom color.
 - Resizing a snapped window moves the shared edge of its neighbours too.
 - Position memory per app and per File Explorer folder, kept separately for each monitor setup (docked and undocked).
 - Preview each monitor's zones and pixel sizes in Settings. Start with Focus, Columns, Halves or Quarters and adjust the split and spacing.
 - Switch saved layouts from the tray or swap them between monitors.
 - Steps aside for Windows' own snapping, then gives those windows your spacing and corners.
 - Zone fade, gliding highlight and landing pulse, each of which can be turned off.
-- Choose one of seven palettes in **Settings > General** for Settings, Quick Switch and the zone editor. You can set separate colors for zones and highlights.
+- Choose one of six palettes in **Settings > General** for Settings, Quick Switch and the zone editor. You can set separate colors for zones and highlights.
 - Settings apply as you change them, with no Save button.
 - Updates itself from GitHub releases, checking each download against its checksum and keeping your settings.
 - Multi-monitor and per-monitor DPI aware, with an optional portable mode.
@@ -34,7 +35,7 @@ I wanted FancyZones without installing all of PowerToys, and I never got the exa
 
 ## Install
 
-1. Download `ChoriZones-0.3.0-windows-x64.exe` from [Releases](https://github.com/berczeller/ChoriZones/releases).
+1. Download `ChoriZones-0.4.0-windows-x64.exe` from [Releases](https://github.com/berczeller/ChoriZones/releases).
 2. Put it anywhere you like and run it. A sausage icon shows up in the tray.
 3. ChoriZones starts with Windows from then on. Turn that off in **Settings > General** if you'd rather not.
 

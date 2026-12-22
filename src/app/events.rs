@@ -15,6 +15,7 @@ impl App {
                 self.seen.remove(&k);
                 self.guards.remove(&k);
                 self.snapped.remove(&k);
+                self.gap_borders.remove(&k);
                 self.tasks.retain(|(_, task)| match task {
                     Task::Restore(id, _)
                     | Task::Guard(id)
@@ -71,6 +72,23 @@ pub(super) unsafe extern "system" fn win_event(
     if id_object != 0 || id_child != 0 || hwnd.0.is_null() {
         return;
     }
+    // Ignore gap-only notifications from unrelated windows and during a tracked drag.
+    if matches!(
+        event,
+        EVENT_OBJECT_HIDE
+            | EVENT_SYSTEM_MINIMIZESTART
+            | EVENT_SYSTEM_MINIMIZEEND
+            | EVENT_OBJECT_CLOAKED
+            | EVENT_OBJECT_UNCLOAKED
+            | EVENT_OBJECT_LOCATIONCHANGE
+    ) && with_app(|a| {
+        a.gaps_enabled()
+            && a.snapped.contains_key(&hwnd_key(hwnd))
+            && a.drag.as_ref().is_none_or(|d| d.hwnd != hwnd)
+    }) == Some(false)
+    {
+        return;
+    }
     let post = EVENTS.with(|e| {
         let mut e = e.borrow_mut();
         e.0.push_back((event, hwnd_key(hwnd)));
@@ -94,7 +112,7 @@ fn process_events(hwnd: HWND) {
     if events.is_empty() {
         return;
     }
-    let done = with_app(|a| {
+    let done = with_gap_refresh(|a| {
         for (ev, h) in &events {
             a.on_event(*ev, hwnd_from(*h));
         }
@@ -130,7 +148,7 @@ pub(super) unsafe extern "system" fn wndproc(
                     with_app(|a| a.drag_tick());
                 }
                 TIMER_TASKS => {
-                    with_app(|a| a.run_tasks());
+                    with_gap_refresh(|a| a.run_tasks());
                 }
                 TIMER_SAVE => {
                     // Only stop the timer once the save actually ran.
@@ -226,7 +244,7 @@ pub(super) unsafe extern "system" fn wndproc(
             LRESULT(0)
         }
         WM_EDITOR_DONE => {
-            let ran = with_app(|a| {
+            let ran = with_gap_refresh(|a| {
                 if let Some(Some(res)) = EDITOR_RESULT.with(|r| r.borrow_mut().take()) {
                     a.apply_editor(res);
                 }
@@ -237,13 +255,13 @@ pub(super) unsafe extern "system" fn wndproc(
             LRESULT(0)
         }
         WM_DISPLAYCHANGE => {
-            if with_app(|a| a.refresh_monitors()).is_none() {
+            if with_gap_refresh(|a| a.refresh_monitors()).is_none() {
                 defer(hwnd, msg, 0);
             }
             LRESULT(0)
         }
         WM_SETTINGCHANGE | WM_THEMECHANGED | WM_DWMCOLORIZATIONCOLORCHANGED => {
-            if with_app(|a| {
+            if with_gap_refresh(|a| {
                 a.refresh_monitors();
                 if let Some(d) = a.drag.as_mut() {
                     d.last_pick = None;
@@ -288,7 +306,7 @@ pub(super) unsafe extern "system" fn wndproc(
                 return LRESULT(success as isize);
             }
             if msg != 0 && (msg == msg_reload || msg == msg_taskbar) {
-                let ran = with_app(|a| {
+                let ran = with_gap_refresh(|a| {
                     if msg == msg_taskbar {
                         a.add_tray();
                     } else if wp.0 == command::EDIT {

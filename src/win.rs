@@ -192,7 +192,7 @@ pub fn exe_name(path: &str) -> &str {
     path.rsplit(['\\', '/']).next().unwrap_or(path)
 }
 
-fn is_cloaked(h: HWND) -> bool {
+pub fn is_cloaked(h: HWND) -> bool {
     let mut cloaked = 0u32;
     unsafe {
         DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4).is_ok()

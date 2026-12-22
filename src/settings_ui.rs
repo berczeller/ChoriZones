@@ -70,6 +70,7 @@ const CORNERS: [(Seamless, &str); 3] = [
     (Seamless::Auto, "At 0 px spacing"),
     (Seamless::Never, "Never"),
 ];
+const GAP_COLORS: [(bool, &str); 2] = [(false, "Accent"), (true, "Custom")];
 const UPDATE_MODES: [(UpdateMode, &str); 3] = [
     (UpdateMode::Auto, "Install automatically"),
     (UpdateMode::Notify, "Only tell me"),
@@ -409,11 +410,33 @@ impl SettingsApp {
             ui,
             pal,
             "Spacing between zones",
-            Some("Gap between snapped windows and around the screen edge. Below 0 they overlap."),
+            Some("Gap between snapped windows and around the screen edge"),
             |ui| {
-                px::slider(ui, pal, &mut s.spacing, -16, 48, "px");
+                px::slider(ui, pal, &mut s.spacing, 0, crate::config::MAX_SPACING, "px");
             },
         );
+        ui.add_enabled_ui(s.spacing > 0, |ui| {
+            px::row(ui, pal, "Solid gaps", None, |ui| {
+                px::check(ui, pal, &mut s.solid_gaps);
+            });
+            ui.add_enabled_ui(s.solid_gaps, |ui| {
+                px::row(ui, pal, "Solid gaps color", None, |ui| {
+                    let mut custom = !s.gap_color.is_empty();
+                    // Right to left: the color button sits at the far right, the choice before it.
+                    if custom {
+                        color_button(ui, &mut s.gap_color);
+                    }
+                    if px::combo(ui, pal, "gap_color", &mut custom, &GAP_COLORS).changed() {
+                        s.gap_color = if custom {
+                            let (r, g, b) = s.palette.colors().accent;
+                            format!("#{r:02x}{g:02x}{b:02x}")
+                        } else {
+                            String::new()
+                        };
+                    }
+                });
+            });
+        });
         px::row(
             ui,
             pal,

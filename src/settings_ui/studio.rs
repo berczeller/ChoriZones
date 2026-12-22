@@ -319,7 +319,14 @@ impl SettingsApp {
                 ui.horizontal(|ui| {
                     ui.add_sized([92., 22.], egui::Label::new("Zone gap").halign(Align::LEFT))
                         .on_hover_text("Applies to all displays at their own DPI.");
-                    px::slider(ui, p, &mut self.edit.settings.spacing, -16, 48, "px");
+                    px::slider(
+                        ui,
+                        p,
+                        &mut self.edit.settings.spacing,
+                        0,
+                        crate::config::MAX_SPACING,
+                        "px",
+                    );
                 });
             });
             ui.add_space(8.);

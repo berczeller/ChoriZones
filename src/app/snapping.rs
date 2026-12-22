@@ -197,11 +197,11 @@ impl App {
             .filter(|(_, i)| i.monitor_key == monitor_key)
             .map(|(k, i)| (*k, i.clone()))
             .collect();
-        let look = self.seamless_wanted();
         for (k, info) in items {
             let h = hwnd_from(k);
             if !win::is_window(h) {
                 self.snapped.remove(&k);
+                self.gap_borders.remove(&k);
                 continue;
             }
             if info.zones.is_empty() {
@@ -227,11 +227,7 @@ impl App {
                 Some(zone) => {
                     let target = win::fit_in_zone(h, zone);
                     win::set_visible_rect(h, target);
-                    if look {
-                        self.apply_look(h);
-                    } else {
-                        win::set_seamless(h, false);
-                    }
+                    self.apply_look(h);
                     if let Some(i) = self.snapped.get_mut(&k) {
                         i.rect = target;
                         i.zones = sel;

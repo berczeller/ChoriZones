@@ -338,7 +338,7 @@ pub(super) fn menu(hwnd: HWND) {
     }) {
         let chosen = tray::show_menu(hwnd, &items);
         if chosen != 0 {
-            with_app(|a| a.tray_command(chosen));
+            with_gap_refresh(|a| a.tray_command(chosen));
         }
     }
 }
@@ -449,7 +449,7 @@ fn activate(hwnd: HWND, a: Action) {
                 return;
             }
             let key = &popup.monitors[popup.display].key;
-            with_app(|app| match a {
+            with_gap_refresh(|app| match a {
                 Action::Settings => open_settings(),
                 Action::Edit => app.open_editor(),
                 Action::Layout(i) => app.switch_layout(key, popup.config.layouts[i].id),

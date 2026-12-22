@@ -81,6 +81,12 @@ const EVENT_SYSTEM_MOVESIZESTART: u32 = 0x000A;
 const EVENT_SYSTEM_MOVESIZEEND: u32 = 0x000B;
 const EVENT_OBJECT_DESTROY: u32 = 0x8001;
 const EVENT_OBJECT_SHOW: u32 = 0x8002;
+const EVENT_OBJECT_HIDE: u32 = 0x8003;
+const EVENT_OBJECT_LOCATIONCHANGE: u32 = 0x800B;
+const EVENT_SYSTEM_MINIMIZESTART: u32 = 0x0016;
+const EVENT_SYSTEM_MINIMIZEEND: u32 = 0x0017;
+const EVENT_OBJECT_CLOAKED: u32 = 0x8017;
+const EVENT_OBJECT_UNCLOAKED: u32 = 0x8018;
 const WINEVENT_OUTOFCONTEXT: u32 = 0x0000;
 const WINEVENT_SKIPOWNPROCESS: u32 = 0x0002;
 
@@ -183,6 +189,7 @@ struct App {
     pending_restore: HashSet<isize>,
     last_foreground: isize,
     hooks: Vec<HWINEVENTHOOK>,
+    gap_location_hook: Option<HWINEVENTHOOK>,
     light_taskbar: bool,
     tray_icon: Option<HICON>,
     /// Until when foreground changes may be Snap Assist picks after a Windows snap.
@@ -194,6 +201,8 @@ struct App {
     update_notified: Option<String>,
     /// An installed update waiting for a drag or the editor to finish.
     pending_restart: Option<std::path::PathBuf>,
+    /// Windows whose border is painted in the solid gap color, and that color.
+    gap_borders: HashMap<isize, (u8, u8, u8)>,
 }
 
 thread_local! {
@@ -210,6 +219,15 @@ fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| match a.try_borrow_mut() {
         Ok(mut g) => g.as_mut().map(f),
         Err(_) => None,
+    })
+}
+
+/// Refresh once after a batch of window changes, including commands from Quick Switch.
+fn with_gap_refresh<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
+    with_app(|app| {
+        let result = f(app);
+        app.refresh_gaps();
+        result
     })
 }
 
@@ -287,7 +305,10 @@ pub fn run(updated: bool) {
     for (lo, hi) in [
         (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
         (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),
-        (EVENT_OBJECT_DESTROY, EVENT_OBJECT_SHOW),
+        (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE),
+        // Only needed to hide or show solid gaps along with their windows.
+        (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
+        (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
     ] {
         let h = unsafe { SetWinEventHook(lo, hi, None, Some(win_event), 0, 0, flags) };
         if h.is_invalid() {
@@ -303,6 +324,7 @@ pub fn run(updated: bool) {
     }
     app.adopt_existing();
     app.refresh_looks();
+    app.refresh_gaps();
     app.add_tray();
     let first_run = changed;
     APP.with(|a| *a.borrow_mut() = Some(app));
@@ -336,7 +358,8 @@ pub fn run(updated: bool) {
 fn shutdown() {
     let app = APP.with(|a| a.borrow_mut().take());
     if let Some(app) = app {
-        for h in &app.hooks {
+        crate::gaps::show(&[], (0, 0, 0));
+        for h in app.hooks.iter().chain(&app.gap_location_hook) {
             unsafe {
                 let _ = UnhookWinEvent(*h);
             }
@@ -373,6 +396,7 @@ impl App {
             pending_restore: HashSet::new(),
             last_foreground: hwnd_key(unsafe { GetForegroundWindow() }),
             hooks: Vec::new(),
+            gap_location_hook: None,
             light_taskbar: win::taskbar_is_light(),
             tray_icon: None,
             windows_snap_until: None,
@@ -382,6 +406,7 @@ impl App {
             update_install: false,
             update_notified: None,
             pending_restart: None,
+            gap_borders: HashMap::new(),
         }
     }
 
@@ -407,29 +432,118 @@ impl App {
 
     /// Re-applies (or removes) the seamless look on every snapped window.
     fn refresh_looks(&mut self) {
-        let on = self.seamless_wanted();
         self.snapped.retain(|k, _| win::is_window(hwnd_from(*k)));
         let keys: Vec<isize> = self.snapped.keys().copied().collect();
         for k in keys {
-            if on {
-                self.apply_look(hwnd_from(k));
-            } else {
-                win::set_seamless(hwnd_from(k), false);
-            }
+            self.apply_look(hwnd_from(k));
         }
     }
 
     /// Square corners per the settings, then a border matched to the window's background.
     fn apply_look(&mut self, h: HWND) {
         let on = self.seamless_wanted();
+        // set_seamless also resets the DWM border when corners stay rounded.
+        self.gap_borders.remove(&hwnd_key(h));
         win::set_seamless(h, on);
         if on {
             self.schedule(Duration::from_millis(350), Task::TuneBorder(hwnd_key(h)));
         }
     }
 
+    fn gaps_enabled(&self) -> bool {
+        let s = self.settings();
+        s.solid_gaps && s.spacing > 0 && !s.paused
+    }
+
+    // Keyboard moves and programmatic resizes can skip the normal drag events.
+    fn watch_gap_moves(&mut self, enabled: bool) {
+        if enabled && self.gap_location_hook.is_none() {
+            let hook = unsafe {
+                SetWinEventHook(
+                    EVENT_OBJECT_LOCATIONCHANGE,
+                    EVENT_OBJECT_LOCATIONCHANGE,
+                    None,
+                    Some(win_event),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+                )
+            };
+            if !hook.is_invalid() {
+                self.gap_location_hook = Some(hook);
+            }
+        } else if !enabled && let Some(hook) = self.gap_location_hook.take() {
+            unsafe {
+                let _ = UnhookWinEvent(hook);
+            }
+        }
+    }
+
+    /// Fills the spacing around snapped windows with the palette's accent when solid gaps
+    /// are on. Windows that are hidden, minimized, maximized, on another virtual desktop,
+    /// being dragged or moved out of their zone get no frame.
+    fn refresh_gaps(&mut self) {
+        let enabled = self.gaps_enabled() && !self.snapped.is_empty();
+        self.watch_gap_moves(enabled);
+        if !enabled {
+            crate::gaps::show(&[], (0, 0, 0));
+            for (k, _) in self.gap_borders.drain() {
+                let h = hwnd_from(k);
+                if win::is_window(h) {
+                    win::set_border_color(h, None);
+                }
+            }
+            return;
+        }
+        let color = self.settings().gap_color();
+        let mut strips = Vec::new();
+        let mut framed = HashMap::new();
+        let dragged = self.drag.as_ref().map(|d| hwnd_key(d.hwnd));
+        for (&k, info) in &self.snapped {
+            let h = hwnd_from(k);
+            if Some(k) == dragged
+                || !win::is_visible(h)
+                || win::is_iconic(h)
+                || win::is_zoomed(h)
+                || win::is_cloaked(h)
+                || win::visible_rect(h).is_none_or(|r| !geom::rects_close(r, info.rect, 2))
+            {
+                continue;
+            }
+            if let Some(m) = self.monitors.iter().find(|m| m.key == info.monitor_key) {
+                // Windows 11 rounds corners with an 8 px radius at 100% scaling.
+                let under = m.scale(8) + 1;
+                let frame = geom::gap_frame(info.rect, m.work, self.spacing_px(m), under);
+                if !frame.is_empty() {
+                    strips.extend(frame);
+                    framed.insert(k, color);
+                }
+            }
+        }
+        crate::gaps::show(&strips, color);
+        // Rounded windows keep Windows' grey border, which shows as a line against the gap
+        // color. Square-corner windows already get a border in their own background color.
+        if self.seamless_wanted() {
+            self.gap_borders.clear();
+            return;
+        }
+        for (&k, &c) in &framed {
+            if self.gap_borders.get(&k) != Some(&c) {
+                win::set_border_color(hwnd_from(k), Some(c));
+            }
+        }
+        for k in self.gap_borders.keys() {
+            let h = hwnd_from(*k);
+            if !framed.contains_key(k) && win::is_window(h) {
+                win::set_border_color(h, None);
+            }
+        }
+        self.gap_borders = framed;
+    }
+
     /// Stops treating a window as snapped and gives it its normal corners back.
     fn forget_snap(&mut self, k: isize) -> Option<SnapInfo> {
+        self.gap_borders.remove(&k);
         let info = self.snapped.remove(&k);
         if info.is_some() {
             let h = hwnd_from(k);
@@ -577,6 +691,66 @@ mod tests {
             Vec::new(),
             PositionStore::default(),
         )
+    }
+
+    #[test]
+    fn gap_borders_follow_resets_color_changes_and_pause() {
+        let mut app = empty_app();
+        app.config.settings.solid_gaps = true;
+        app.config.settings.spacing = 10;
+        app.config.settings.seamless = config::Seamless::Never;
+        let work = Rect::new(-20000, -20000, -19000, -19000);
+        app.monitors.push(Monitor {
+            handle: 1,
+            rect: work,
+            work,
+            dpi: 96,
+            key: "test".into(),
+            name: "test".into(),
+            primary: true,
+        });
+        let h = unsafe {
+            CreateWindowExW(
+                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                windows::core::w!("STATIC"),
+                None,
+                WS_POPUP | WS_VISIBLE,
+                -19990,
+                -19990,
+                400,
+                400,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap()
+        };
+        let k = hwnd_key(h);
+        app.snapped.insert(
+            k,
+            SnapInfo {
+                monitor_key: "test".into(),
+                zones: vec![0],
+                rect: win::visible_rect(h).unwrap(),
+                original: (400, 400),
+            },
+        );
+        app.refresh_gaps();
+        assert!(app.gap_location_hook.is_some());
+        assert_eq!(app.gap_borders[&k], app.settings().palette.colors().accent);
+        app.apply_look(h);
+        assert!(!app.gap_borders.contains_key(&k));
+        app.refresh_gaps();
+        assert_eq!(app.gap_borders[&k], app.settings().palette.colors().accent);
+        app.config.settings.gap_color = "#123456".into();
+        app.refresh_gaps();
+        assert_eq!(app.gap_borders[&k], (18, 52, 86));
+        app.config.settings.paused = true;
+        app.refresh_gaps();
+        assert!(app.gap_location_hook.is_none());
+        assert!(app.gap_borders.is_empty());
+        unsafe { DestroyWindow(h).unwrap() };
     }
 
     #[test]

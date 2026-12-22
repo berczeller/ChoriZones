@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 pub const CONFIG_FILE: &str = "ChoriZones.json";
 pub const POSITIONS_FILE: &str = "positions.json";
 const CONFIG_VERSION: u32 = 4;
+/// Largest spacing between zones, in pixels at 100% scaling.
+pub const MAX_SPACING: i32 = 25;
 
 /// A config file without a version number predates versioning.
 fn legacy_version() -> u32 {
@@ -103,6 +105,10 @@ pub struct Settings {
     pub ratio_steps_all_windows: bool,
     pub linked_resize: bool,
     pub restore_size_on_unsnap: bool,
+    /// Fill the spacing around snapped windows with the palette's accent color.
+    pub solid_gaps: bool,
+    /// Custom solid gap color like "#ff8800". Empty uses the palette's accent.
+    pub gap_color: String,
     pub ratios: Vec<String>,
     /// Denominators for screen fraction steps: 2 gives halves, 3 thirds, and so on.
     pub fractions: Vec<u32>,
@@ -161,6 +167,8 @@ impl Default for Settings {
             ratio_steps_all_windows: false,
             linked_resize: true,
             restore_size_on_unsnap: true,
+            solid_gaps: false,
+            gap_color: String::new(),
             ratios: ["1:1", "4:3", "16:9", "21:9"]
                 .iter()
                 .map(|s| s.to_string())
@@ -196,6 +204,11 @@ impl Settings {
         } else {
             (colors.card, colors.accent)
         }
+    }
+
+    /// Color of the solid gaps: the custom one if set and valid, else the palette's accent.
+    pub fn gap_color(&self) -> Rgb {
+        parse_color(&self.gap_color).unwrap_or(self.palette.colors().accent)
     }
 
     pub fn seamless_wanted(&self) -> bool {
@@ -322,6 +335,8 @@ impl Config {
                     || s.highlight_color != defaults.highlight_color);
         }
         self.settings.legacy_system_colors = None;
+        // Older versions allowed negative (overlapping) and larger spacing.
+        self.settings.spacing = self.settings.spacing.clamp(0, MAX_SPACING);
         self.version = CONFIG_VERSION;
     }
 
@@ -513,6 +528,26 @@ mod tests {
         assert_eq!(c.settings.spacing, 0);
         assert_eq!(c.layouts[0].zones, Layout::starter(0, String::new()).zones);
         assert_eq!(c.layouts[1].zones.len(), 1);
+    }
+
+    #[test]
+    fn gap_color_falls_back_to_the_palette_accent() {
+        let mut s = Settings::default();
+        assert_eq!(s.gap_color(), s.palette.colors().accent);
+        s.gap_color = "#102030".into();
+        assert_eq!(s.gap_color(), (0x10, 0x20, 0x30));
+        s.gap_color = "nope".into();
+        assert_eq!(s.gap_color(), s.palette.colors().accent);
+    }
+
+    #[test]
+    fn spacing_from_older_versions_is_kept_in_range() {
+        for (old, now) in [(-6, 0), (12, 12), (48, MAX_SPACING)] {
+            let mut c = Config::default();
+            c.settings.spacing = old;
+            c.migrate();
+            assert_eq!(c.settings.spacing, now);
+        }
     }
 
     #[test]

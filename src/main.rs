@@ -4,6 +4,7 @@ mod app;
 mod config;
 mod editor;
 mod fonts;
+mod gaps;
 mod gdi;
 mod geom;
 mod icon;

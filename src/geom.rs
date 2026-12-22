@@ -70,6 +70,54 @@ pub fn rects_close(a: Rect, b: Rect, tol: i32) -> bool {
         && (a.b - b.b).abs() <= tol
 }
 
+/// The spacing around a snapped window as up to four strips (top, bottom, left, right).
+/// Sides facing another zone get the window's share of the gap, so two neighbours'
+/// strips meet in the middle without overlapping; sides on the screen edge reach it.
+/// The inverse of the insets in `zone_to_px`.
+///
+/// The strips also reach `under` pixels inside the window. The window covers that part,
+/// except at rounded corners, which then show the gap color instead of the desktop.
+pub fn gap_frame(r: Rect, work: Rect, spacing: i32, under: i32) -> Vec<Rect> {
+    if spacing <= 0 || r.intersection(&work).area() == 0 {
+        return Vec::new();
+    }
+    let half = spacing / 2;
+    let near = |a: i32, b: i32| (a - b).abs() <= spacing + 1;
+    let cell = Rect::new(
+        if near(r.l, work.l) {
+            work.l.min(r.l)
+        } else {
+            r.l - half
+        },
+        if near(r.t, work.t) {
+            work.t.min(r.t)
+        } else {
+            r.t - half
+        },
+        if near(r.r, work.r) {
+            work.r.max(r.r)
+        } else {
+            r.r + spacing - half
+        },
+        if near(r.b, work.b) {
+            work.b.max(r.b)
+        } else {
+            r.b + spacing - half
+        },
+    );
+    let u = under.clamp(0, (r.w().min(r.h()) / 2).max(0));
+    [
+        Rect::new(cell.l, cell.t, cell.r, r.t + u),
+        Rect::new(cell.l, r.b - u, cell.r, cell.b),
+        Rect::new(cell.l, r.t + u, r.l + u, r.b - u),
+        Rect::new(r.r - u, r.t + u, cell.r, r.b - u),
+    ]
+    .into_iter()
+    .map(|strip| strip.intersection(&work))
+    .filter(|s| s.w() > 0 && s.h() > 0)
+    .collect()
+}
+
 /// Converts a normalized zone to screen pixels inside `work`, applying spacing:
 /// a full gap at the work-area edges and half a gap on each side between zones.
 pub fn zone_to_px(z: &Zone, work: Rect, spacing: i32) -> Rect {
@@ -327,6 +375,64 @@ pub fn aspect_label(w: i32, h: i32, ratios: &[(String, f64)]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn gap_frames_of_neighbours_meet_and_reach_the_screen_edge() {
+        let work = Rect::new(0, 0, 1000, 500);
+        for spacing in [9, 10] {
+            let left = zone_to_px(&Zone::new(0., 0., 0.5, 1.), work, spacing);
+            let right = zone_to_px(&Zone::new(0.5, 0., 0.5, 1.), work, spacing);
+            let a = gap_frame(left, work, spacing, 0);
+            let b = gap_frame(right, work, spacing, 0);
+            let outer = |f: &[Rect]| {
+                f.iter().fold(f[0], |u, s| {
+                    Rect::new(u.l.min(s.l), u.t.min(s.t), u.r.max(s.r), u.b.max(s.b))
+                })
+            };
+            assert_eq!(outer(&a), Rect::new(0, 0, 500, 500));
+            assert_eq!(outer(&b), Rect::new(500, 0, 1000, 500));
+            let area: i32 = a.iter().chain(&b).map(|s| s.w() * s.h()).sum();
+            let windows = left.w() * left.h() + right.w() * right.h();
+            assert_eq!(area + windows, work.w() * work.h(), "spacing {spacing}");
+        }
+        assert!(gap_frame(work, work, 0, 8).is_empty());
+    }
+
+    #[test]
+    fn gap_frames_never_spill_into_a_taskbar_or_another_display() {
+        let work = Rect::new(-1920, 0, 0, 1040);
+        for spacing in [1, 2, 9, 25, 50] {
+            for r in [Rect::new(-1921, 12, 2, 1042), Rect::new(-30, 1010, 5, 1050)] {
+                let strips = gap_frame(r, work, spacing, 9);
+                assert!(!strips.is_empty());
+                assert!(strips.iter().all(|s| s.intersection(&work) == *s));
+            }
+        }
+        assert!(gap_frame(Rect::new(0, 0, 25, 25), work, 10, 9).is_empty());
+    }
+
+    #[test]
+    fn gap_frames_reach_under_the_window_corners_but_stay_in_their_cell() {
+        let work = Rect::new(0, 0, 1000, 500);
+        let r = zone_to_px(&Zone::new(0., 0., 0.5, 1.), work, 10);
+        let strips = gap_frame(r, work, 10, 8);
+        let covered = |x, y| {
+            strips
+                .iter()
+                .any(|s| x >= s.l && x < s.r && y >= s.t && y < s.b)
+        };
+        // Every corner of the window, where rounding shows what is behind it.
+        for (x, y) in [
+            (r.l, r.t),
+            (r.r - 1, r.t),
+            (r.l, r.b - 1),
+            (r.r - 1, r.b - 1),
+        ] {
+            assert!(covered(x, y));
+        }
+        assert!(!covered(r.l + 8, r.t + 8));
+        assert!(strips.iter().all(|s| s.r <= 500));
+    }
+
     use super::*;
 
     const WORK: Rect = Rect::new(0, 0, 1200, 800);

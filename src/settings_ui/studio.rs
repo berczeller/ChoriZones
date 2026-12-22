@@ -32,6 +32,8 @@ fn preset(id: u32, name: &str) -> Layout {
 }
 
 const EPS: f64 = 1e-6;
+/// Width of the label column in front of the studio sliders.
+const LABEL_W: f32 = 104.;
 
 // Only move full vertical cuts. The editor handles partial edges and overlapping zones.
 fn cut(zones: &[Zone], index: usize) -> Option<(f64, i32, i32)> {
@@ -193,6 +195,25 @@ fn preview(
     }
 }
 
+/// A layout name on one line: the button font when it fits, the small font when that
+/// fits, and only then cut with an ellipsis.
+fn fit_name(ui: &Ui, name: &str, width: f32, color: egui::Color32) -> std::sync::Arc<egui::Galley> {
+    let style = ui.style();
+    let mut font = egui::TextStyle::Button.resolve(style);
+    if ui
+        .painter()
+        .layout_no_wrap(name.into(), font.clone(), color)
+        .size()
+        .x
+        > width
+    {
+        font = egui::TextStyle::Small.resolve(style);
+    }
+    let mut job = egui::text::LayoutJob::simple_singleline(name.into(), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+    ui.painter().layout_job(job)
+}
+
 fn tile(ui: &mut Ui, p: Pal, l: &Layout, active: bool) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 55.), Sense::click());
     let paint = ui.painter_at(r);
@@ -221,11 +242,10 @@ fn tile(ui: &mut Ui, p: Pal, l: &Layout, active: bool) -> bool {
     }
     let x = r.left() + 72.;
     let text = paint.with_clip_rect(Rect::from_min_max(pos2(x, r.top()), r.max - vec2(8., 0.)));
-    text.text(
-        pos2(x, r.center().y - 9.),
-        Align2::LEFT_CENTER,
-        &l.name,
-        egui::TextStyle::Button.resolve(ui.style()),
+    let name = fit_name(ui, &l.name, r.right() - 8. - x, p.text);
+    text.galley(
+        pos2(x, r.center().y - 9. - name.size().y / 2.),
+        name,
         p.text,
     );
     text.text(
@@ -304,10 +324,7 @@ impl SettingsApp {
                     if let Some((x, min, max)) = cut(&l.zones, self.studio.selected) {
                         let mut percent = ((100. * x).round() as i32).clamp(min, max);
                         ui.horizontal(|ui| {
-                            ui.add_sized(
-                                [92., 22.],
-                                egui::Label::new("Column split").halign(Align::LEFT),
-                            );
+                            px::field_label(ui, p, "Column split", LABEL_W);
                             if px::slider(ui, p, &mut percent, min, max, "%").changed() {
                                 move_cut(&mut l.zones, x, percent as f64 / 100.);
                             }
@@ -317,7 +334,7 @@ impl SettingsApp {
                     ui.label("Choose a layout for this display.");
                 }
                 ui.horizontal(|ui| {
-                    ui.add_sized([92., 22.], egui::Label::new("Zone gap").halign(Align::LEFT))
+                    px::field_label(ui, p, "Zone gap", LABEL_W)
                         .on_hover_text("Applies to all displays at their own DPI.");
                     px::slider(
                         ui,

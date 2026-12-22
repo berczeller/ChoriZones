@@ -5,14 +5,18 @@ pub type Rgb = (u8, u8, u8);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Palette {
+    /// Removed palettes load as Chorizo; renamed ones keep loading under their old names.
     #[default]
-    Dark,
-    White,
-    Lagoon,
-    Midnight,
-    Orchid,
-    Forest,
-    Honey,
+    #[serde(alias = "Dark", alias = "White", alias = "Lagoon", alias = "Midnight")]
+    #[serde(alias = "Orchid", alias = "Forest")]
+    Chorizo,
+    #[serde(alias = "Pimenton")]
+    Jamonada,
+    #[serde(alias = "Curry", alias = "Honey")]
+    Arrollado,
+    Garlic,
+    Pebre,
+    Italiano,
 }
 
 #[derive(Clone, Copy)]
@@ -25,28 +29,35 @@ pub struct Colors {
 }
 
 impl Palette {
-    pub const ALL: [(Self, &'static str); 7] = [
-        (Self::Dark, "Dark"),
-        (Self::White, "White"),
-        (Self::Lagoon, "Lagoon"),
-        (Self::Midnight, "Midnight"),
-        (Self::Orchid, "Orchid"),
-        (Self::Forest, "Forest"),
-        (Self::Honey, "Honey"),
+    pub const ALL: [(Self, &'static str); 6] = [
+        (Self::Chorizo, "Chorizo"),
+        (Self::Jamonada, "Jamonada"),
+        (Self::Arrollado, "Arrollado"),
+        (Self::Garlic, "Garlic"),
+        (Self::Pebre, "Pebre"),
+        (Self::Italiano, "Italiano"),
     ];
+
+    /// Light background with dark text. The others are dark.
+    pub fn is_light(self) -> bool {
+        matches!(self, Self::Garlic | Self::Pebre | Self::Italiano)
+    }
 
     pub fn colors(self) -> Colors {
         fn rgb(n: u32) -> Rgb {
             ((n >> 16) as u8, (n >> 8) as u8, n as u8)
         }
         let [bg, card, text, weak, accent] = match self {
-            Self::Dark => [0x1b1b1b, 0x232323, 0xf2f2f2, 0xaaaaaa, 0xed7548],
-            Self::White => [0xffffff, 0xf3f3f3, 0x191919, 0x595959, 0xbc431b],
-            Self::Lagoon => [0x192327, 0x222e32, 0xf1f7f6, 0xb1c4c3, 0x5ed3ba],
-            Self::Midnight => [0x10182b, 0x1b263e, 0xeaf2ff, 0xa5b9db, 0x73b6ff],
-            Self::Orchid => [0x211a2d, 0x30253f, 0xf6efff, 0xc4adcf, 0xd69dff],
-            Self::Forest => [0x16241b, 0x22342a, 0xf2f8eb, 0xb1c7ac, 0xa5da72],
-            Self::Honey => [0x2a201a, 0x382b21, 0xfff6e7, 0xd8bc9e, 0xffc459],
+            Self::Chorizo => [0x1a1614, 0x241e1b, 0xf6eee8, 0xb9a79b, 0xe5533d],
+            // Table ham pink: rosy, never as orange as Chorizo.
+            Self::Jamonada => [0x1f1618, 0x2c2023, 0xfcf0f1, 0xcbacb2, 0xec8fa0],
+            Self::Arrollado => [0x2a201a, 0x382b21, 0xfff6e7, 0xd8bc9e, 0xffc459],
+            Self::Garlic => [0xe3d9c8, 0xd9cebb, 0x2a231c, 0x5b4f43, 0x863d74],
+            // Tomato-blush onion, cilantro text and a crimson tomato red, away from Chorizo's orange.
+            Self::Pebre => [0xe7d6d2, 0xdcc9c4, 0x1c2318, 0x3f5a32, 0xb51f33],
+            // The completo's three toppings: mayo background, avocado cards and accent,
+            // tomato secondary text.
+            Self::Italiano => [0xefe8c9, 0xd8e0b4, 0x1e2615, 0x8e2f22, 0x346a1f],
         }
         .map(rgb);
         Colors {

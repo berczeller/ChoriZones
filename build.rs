@@ -57,7 +57,7 @@ fn main() {
 fn build_ico(sizes: &[usize]) -> Vec<u8> {
     let images: Vec<Vec<u8>> = sizes
         .iter()
-        .map(|&s| encode_png(s, &icon_grid::render(s, None)))
+        .map(|&s| encode_png(s, &icon_grid::render(s)))
         .collect();
     let mut ico = Vec::new();
     ico.extend_from_slice(&[0, 0, 1, 0]);

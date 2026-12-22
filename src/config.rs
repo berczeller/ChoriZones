@@ -531,6 +531,24 @@ mod tests {
     }
 
     #[test]
+    fn removed_and_renamed_palettes_still_load() {
+        for (old, now) in [
+            ("Dark", Palette::Chorizo),
+            ("White", Palette::Chorizo),
+            ("Lagoon", Palette::Chorizo),
+            ("Forest", Palette::Chorizo),
+            ("Pimenton", Palette::Jamonada),
+            ("Curry", Palette::Arrollado),
+            ("Honey", Palette::Arrollado),
+            ("Garlic", Palette::Garlic),
+        ] {
+            let json = format!(r#"{{"settings":{{"palette":"{old}"}}}}"#);
+            let c: Config = serde_json::from_str(&json).unwrap();
+            assert_eq!(c.settings.palette, now, "{old}");
+        }
+    }
+
+    #[test]
     fn gap_color_falls_back_to_the_palette_accent() {
         let mut s = Settings::default();
         assert_eq!(s.gap_color(), s.palette.colors().accent);
@@ -596,7 +614,7 @@ mod tests {
                 "version": 3, "settings": {"use_system_colors": system, "highlight_color": highlight}
             })).unwrap();
             cfg.migrate();
-            assert_eq!(cfg.settings.palette, Palette::Dark);
+            assert_eq!(cfg.settings.palette, Palette::Chorizo);
             assert_eq!(cfg.settings.custom_overlay, custom);
             if custom {
                 assert_eq!(cfg.settings.overlay_colors().1, (171, 205, 239));

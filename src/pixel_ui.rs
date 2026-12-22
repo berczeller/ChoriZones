@@ -25,6 +25,7 @@ pub struct Pal {
     pub accent: Color32,
     pub accent_ink: Color32,
     pub error: Color32,
+    pub light: bool,
 }
 
 impl Pal {
@@ -32,7 +33,8 @@ impl Pal {
         let c = theme.colors();
         let rgb = |(r, g, b)| Color32::from_rgb(r, g, b);
         let shade = |t| rgb(crate::gdi::mix(c.bg, c.text, t));
-        let light = theme == Palette::White;
+        // Light backgrounds need stronger borders to separate cards and controls.
+        let light = theme.is_light();
         Self {
             bg: rgb(c.bg),
             card: rgb(c.card),
@@ -50,6 +52,7 @@ impl Pal {
             } else {
                 Color32::from_rgb(232, 110, 90)
             },
+            light,
         }
     }
 }
@@ -155,17 +158,14 @@ pub fn install_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
-pub fn apply_style(ctx: &egui::Context, pal: Pal, light: bool) {
-    ctx.set_theme(if light {
-        egui::Theme::Light
+/// Sets egui's theme from the palette, never from Windows' light or dark mode.
+pub fn apply_style(ctx: &egui::Context, pal: Pal) {
+    let (theme, mut v) = if pal.light {
+        (egui::Theme::Light, egui::Visuals::light())
     } else {
-        egui::Theme::Dark
-    });
-    let mut v = if light {
-        egui::Visuals::light()
-    } else {
-        egui::Visuals::dark()
+        (egui::Theme::Dark, egui::Visuals::dark())
     };
+    ctx.set_theme(theme);
     v.panel_fill = pal.bg;
     v.window_fill = pal.card;
     v.window_stroke = Stroke::new(BORDER, pal.card_border);
@@ -289,7 +289,27 @@ pub fn row(ui: &mut Ui, pal: Pal, title: &str, desc: Option<&str>, control: impl
     });
 }
 
-/// Checkbox: square, filled with an accent square when on.
+/// Accent for a solid control: lighter while hovered, text-colored while held.
+fn solid(pal: Pal, resp: &Response, enabled: bool) -> Color32 {
+    if !enabled {
+        pal.track
+    } else if resp.is_pointer_button_down_on() || resp.dragged() {
+        pal.text
+    } else if resp.hovered() {
+        pal.accent.lerp_to_gamma(pal.text, 0.3)
+    } else {
+        pal.accent
+    }
+}
+
+/// Moves a point onto the physical pixel grid, so square shapes keep crisp edges at
+/// fractional display scales.
+fn snap(ui: &Ui, p: egui::Pos2) -> egui::Pos2 {
+    let ppp = ui.ctx().pixels_per_point();
+    pos2((p.x * ppp).round() / ppp, (p.y * ppp).round() / ppp)
+}
+
+/// Checkbox: an empty square when off, a solid accent square when on.
 pub fn check(ui: &mut Ui, pal: Pal, value: &mut bool) -> Response {
     let size = 20.0;
     let (rect, mut resp) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
@@ -299,16 +319,19 @@ pub fn check(ui: &mut Ui, pal: Pal, value: &mut bool) -> Response {
     }
     if ui.is_rect_visible(rect) {
         let enabled = ui.is_enabled();
-        let edge = match (*value, enabled) {
-            (true, true) => pal.accent,
-            (_, false) => pal.track,
-            _ if resp.hovered() => pal.text,
-            _ => pal.off,
-        };
-        ui.painter().add(panel(rect, edge, pal.card));
+        let rect = Rect::from_min_size(snap(ui, rect.min), rect.size());
         if *value {
-            let c = if enabled { pal.accent } else { pal.track };
-            ui.painter().rect_filled(rect.shrink(5.0), 0., c);
+            ui.painter()
+                .rect_filled(rect, 0., solid(pal, &resp, enabled));
+        } else {
+            let edge = if !enabled {
+                pal.track
+            } else if resp.hovered() {
+                pal.text
+            } else {
+                pal.off
+            };
+            ui.painter().add(panel(rect, edge, pal.card));
         }
     }
     resp
@@ -328,6 +351,19 @@ pub fn check_label(ui: &mut Ui, pal: Pal, value: &mut bool, text: &str) -> Respo
         r
     })
     .inner
+}
+
+/// Left-aligned label in a fixed-width column, so controls after it line up.
+pub fn field_label(ui: &mut Ui, pal: Pal, text: &str, width: f32) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 22.0), Sense::hover());
+    ui.painter().text(
+        pos2(rect.min.x, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        text,
+        TextStyle::Body.resolve(ui.style()),
+        pal.text,
+    );
+    resp
 }
 
 /// Pixel slider: track, accent fill and a plain square knob. Shows the value with
@@ -369,16 +405,18 @@ pub fn slider(
             0.,
             fill,
         );
-        let knob = Rect::from_center_size(pos2(kx, rect.center().y), Vec2::splat(16.0));
-        ui.painter().rect_filled(knob, 0.0, fill);
-        if resp.hovered() || resp.dragged() {
-            ui.painter().rect_stroke(
-                knob.expand(1.0),
-                0.0,
-                Stroke::new(2.0_f32, pal.text),
-                egui::StrokeKind::Outside,
-            );
-        }
+        // Hover and drag change the knob's own color instead of drawing an outline,
+        // which landed half a pixel off at fractional display scales.
+        let knob = Rect::from_min_size(
+            snap(ui, pos2(kx - 8.0, rect.center().y - 8.0)),
+            Vec2::splat(16.0),
+        );
+        let knob_color = if enabled {
+            solid(pal, &resp, true)
+        } else {
+            fill
+        };
+        ui.painter().rect_filled(knob, 0.0, knob_color);
     }
     resp
 }
@@ -612,20 +650,22 @@ fn caption_button(ui: &mut Ui, pal: Pal, rect: Rect, close: bool) -> Response {
 }
 
 fn logo(ui: &Ui, pal: Pal, drag: Rect) {
+    // One texture per palette look, so switching palettes recolors the sausage.
+    let (accent, steam) = (pal.accent.to_array(), pal.weak.to_array());
+    let key = egui::Id::new(("cz_logo", accent, steam));
     let tex = ui
         .ctx()
-        .data_mut(|d| d.get_temp::<egui::TextureHandle>(egui::Id::new("cz_logo")));
+        .data_mut(|d| d.get_temp::<egui::TextureHandle>(key));
     let tex = match tex {
         Some(t) => t,
         None => {
             let px = 44;
-            let rgba = crate::icon::app_icon_rgba(px);
+            let rgba = crate::icon::app_icon_rgba_themed(px, accent, steam);
             let img = egui::ColorImage::from_rgba_unmultiplied([px, px], &rgba);
             let t = ui
                 .ctx()
                 .load_texture("cz_logo", img, egui::TextureOptions::NEAREST);
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(egui::Id::new("cz_logo"), t.clone()));
+            ui.ctx().data_mut(|d| d.insert_temp(key, t.clone()));
             t
         }
     };
@@ -654,11 +694,11 @@ mod tests {
     fn windows_theme_changes_do_not_replace_the_selected_palette() {
         let ctx = egui::Context::default();
         for (palette, system) in [
-            (Palette::White, egui::Theme::Dark),
-            (Palette::Lagoon, egui::Theme::Light),
+            (Palette::Chorizo, egui::Theme::Light),
+            (Palette::Garlic, egui::Theme::Dark),
         ] {
             let pal = Pal::new(palette);
-            apply_style(&ctx, pal, palette == Palette::White);
+            apply_style(&ctx, pal);
             let input = RawInput {
                 system_theme: Some(system),
                 ..Default::default()
@@ -679,7 +719,7 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            let output = ctx.run(input, |ctx| title_bar(ctx, Pal::new(Palette::Dark)));
+            let output = ctx.run(input, |ctx| title_bar(ctx, Pal::new(Palette::Chorizo)));
             output.viewport_output[&ViewportId::ROOT].commands.clone()
         };
         draw(vec![]);

@@ -63,10 +63,16 @@ pub fn tray_icon(light_taskbar: bool, paused: bool) -> Option<HICON> {
     } else {
         [0xff, 0xff, 0xff, 0xff]
     };
-    icon_from_rgba(size, &icon_grid::render(size as usize, Some(color)))
+    icon_from_rgba(size, &icon_grid::render_tray(size as usize, color))
 }
 
-/// Full-color icon used for the settings window title bar.
+/// Full-color icon in its original colors.
 pub fn app_icon_rgba(size: usize) -> Vec<u8> {
-    icon_grid::render(size, None)
+    icon_grid::render(size)
+}
+
+/// Full-color icon in a palette's colors (accent filling, secondary-text steam), for the
+/// Settings and Quick Switch headers.
+pub fn app_icon_rgba_themed(size: usize, accent: [u8; 4], steam: [u8; 4]) -> Vec<u8> {
+    icon_grid::render_themed(size, accent, steam)
 }

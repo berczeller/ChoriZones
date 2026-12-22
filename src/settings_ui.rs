@@ -770,7 +770,7 @@ impl eframe::App for SettingsApp {
         if self.applied_look != Some(palette) {
             self.applied_look = Some(palette);
             self.pal = Pal::new(palette);
-            px::apply_style(ctx, self.pal, palette == Palette::White);
+            px::apply_style(ctx, self.pal);
         }
         let pal = self.pal;
         px::title_bar(ctx, pal);

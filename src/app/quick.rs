@@ -163,7 +163,8 @@ impl Popup {
             self.rect(0, self.height() - FOOT, WIDTH, self.height() - FOOT + 1),
             mix(bg, weak, 0.3),
         );
-        let logo = crate::icon::app_icon_rgba(11);
+        let rgba = |(r, g, b)| [r, g, b, 255];
+        let logo = crate::icon::app_icon_rgba_themed(11, rgba(accent), rgba(weak));
         for (i, pixel) in logo.as_chunks::<4>().0.iter().enumerate() {
             if pixel[3] == 0 {
                 continue;

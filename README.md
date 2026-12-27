@@ -2,7 +2,7 @@
 
 # ChoriZones
 
-![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-1a9fff?style=flat-square) ![Language](https://img.shields.io/badge/Rust-2024-c4a7ff?style=flat-square) ![Version](https://img.shields.io/badge/version-0.4.0-ffc36b?style=flat-square) ![License](https://img.shields.io/badge/license-MIT-6fd6a0?style=flat-square)
+![Platform](https://img.shields.io/badge/Windows-10%20%7C%2011-1a9fff?style=flat-square) ![Language](https://img.shields.io/badge/Rust-2024-c4a7ff?style=flat-square) ![Version](https://img.shields.io/badge/version-0.5.0-ffc36b?style=flat-square) ![License](https://img.shields.io/badge/license-MIT-6fd6a0?style=flat-square)
 
 ---
 
@@ -24,7 +24,7 @@ I wanted FancyZones without installing all of PowerToys, and I never got the exa
 - Switch saved layouts from the tray or swap them between monitors.
 - Steps aside for Windows' own snapping, then gives those windows your spacing and corners.
 - Zone fade, gliding highlight and landing pulse, each of which can be turned off.
-- Choose one of six palettes in **Settings > General** for Settings, Quick Switch and the zone editor. You can set separate colors for zones and highlights.
+- Choose Dark, Light or your Windows colors in **Settings > General** for Settings, Quick Switch and the zone editor. You can set separate colors for zones and highlights.
 - Settings apply as you change them, with no Save button.
 - Updates itself from GitHub releases, checking each download against its checksum and keeping your settings.
 - Multi-monitor and per-monitor DPI aware, with an optional portable mode.
@@ -35,13 +35,13 @@ I wanted FancyZones without installing all of PowerToys, and I never got the exa
 
 ## Install
 
-1. Download `ChoriZones-0.4.0-windows-x64.exe` from [Releases](https://github.com/berczeller/ChoriZones/releases).
+1. Download `ChoriZones-0.5.0-windows-x64.exe` from [Releases](https://github.com/berczeller/ChoriZones/releases).
 2. Put it anywhere you like and run it. A sausage icon shows up in the tray.
 3. ChoriZones starts with Windows from then on. Turn that off in **Settings > General** if you'd rather not.
 
 Settings live in `%APPDATA%\ChoriZones`. To keep them next to the exe instead (for a USB stick or a synced folder), create an empty file named `portable` in the same folder as `ChoriZones.exe`.
 
-ChoriZones checks GitHub for a new release a minute after it starts and every six hours, and by default installs it right away after checking it against the release's `SHA256SUMS.txt`. Pick **Only tell me** or **Don't check** in **Settings > Updates** to change that. Updating needs write access to the folder the exe sits in.
+ChoriZones checks GitHub for a new release a minute after it starts and every six hours, and by default installs it right away after checking it against the release's `SHA256SUMS.txt`. Pick **Only tell me** or **Don't check** in **Settings > About** to change that. Updating needs write access to the folder the exe sits in.
 
 ## Usage
 
@@ -50,7 +50,7 @@ Drag any window by its title bar and drop it on a zone. The starter layout has t
 | Action | How |
 |---|---|
 | Switch the layout on a monitor. | Right-click the tray icon, pick a display and choose a layout in Quick Switch. |
-| Swap layouts between monitors. | Open **Settings > Layouts**, select a display and choose **Swap with**. |
+| Swap layouts between monitors. | Open **Settings > General**, select a display and choose **Swap with**. |
 | Open the classic tray menu. | Hold `Shift` and right-click the tray icon, or choose **More** in Quick Switch. |
 | Open the zone editor. | **Edit zones** in the tray menu. |
 | Open settings. | Double-click the tray icon. |

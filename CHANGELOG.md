@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-27
+
+### Added
+- Choose **Use Windows colours** in **Settings > General** to follow the Windows light or dark mode and accent color.
+- Open the log from **Settings > About**.
+
+### Changed
+- Dark, based on Jamonada, is the new default palette. Light uses its inverted colors. They replace the six previous palettes: Garlic, Pebre and Italiano switch to Light, the others to Dark.
+- **General** is now the first page in Settings and includes Layouts.
+- Updates and the settings folder are now in **Settings > About**. Opening it checks for a new version unless you chose **Don't check**.
+- Settings that depend on another one are greyed out instead of hidden.
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

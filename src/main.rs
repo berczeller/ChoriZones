@@ -13,7 +13,6 @@ mod memory;
 mod monitors;
 mod overlay;
 mod palette;
-mod pixel_ui;
 mod settings_ui;
 mod tray;
 mod update;

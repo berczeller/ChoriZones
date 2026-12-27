@@ -533,14 +533,20 @@ mod tests {
     #[test]
     fn removed_and_renamed_palettes_still_load() {
         for (old, now) in [
-            ("Dark", Palette::Chorizo),
-            ("White", Palette::Chorizo),
-            ("Lagoon", Palette::Chorizo),
-            ("Forest", Palette::Chorizo),
-            ("Pimenton", Palette::Jamonada),
-            ("Curry", Palette::Arrollado),
-            ("Honey", Palette::Arrollado),
-            ("Garlic", Palette::Garlic),
+            ("Chorizo", Palette::Dark),
+            ("Jamonada", Palette::Dark),
+            ("Pimenton", Palette::Dark),
+            ("Arrollado", Palette::Dark),
+            ("Curry", Palette::Dark),
+            ("Honey", Palette::Dark),
+            ("Lagoon", Palette::Dark),
+            ("Midnight", Palette::Dark),
+            ("Orchid", Palette::Dark),
+            ("Forest", Palette::Dark),
+            ("White", Palette::Light),
+            ("Garlic", Palette::Light),
+            ("Pebre", Palette::Light),
+            ("Italiano", Palette::Light),
         ] {
             let json = format!(r#"{{"settings":{{"palette":"{old}"}}}}"#);
             let c: Config = serde_json::from_str(&json).unwrap();
@@ -614,7 +620,7 @@ mod tests {
                 "version": 3, "settings": {"use_system_colors": system, "highlight_color": highlight}
             })).unwrap();
             cfg.migrate();
-            assert_eq!(cfg.settings.palette, Palette::Chorizo);
+            assert_eq!(cfg.settings.palette, Palette::Dark);
             assert_eq!(cfg.settings.custom_overlay, custom);
             if custom {
                 assert_eq!(cfg.settings.overlay_colors().1, (171, 205, 239));

@@ -267,6 +267,8 @@ pub(super) unsafe extern "system" fn wndproc(
                     d.last_pick = None;
                     d.last_resize = None;
                 }
+                // The Windows palette follows the system's mode and accent.
+                a.visuals = Visuals::new(&a.config.settings);
                 let light = win::taskbar_is_light();
                 if light != a.light_taskbar {
                     a.light_taskbar = light;

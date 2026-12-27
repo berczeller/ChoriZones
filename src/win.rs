@@ -8,8 +8,8 @@ use windows::Win32::Graphics::Dwm::{
 };
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
 use windows::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW,
-    RegSetKeyValueW,
+    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentProcessId, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
@@ -328,6 +328,48 @@ pub fn apps_use_light_theme() -> bool {
         r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
         "AppsUseLightTheme",
     ) == Some(1)
+}
+
+/// The Windows app mode and the seven shades of its accent, lightest to darkest.
+pub struct WindowsColors {
+    pub light: bool,
+    pub accents: [[u8; 3]; 7],
+}
+
+/// Windows' default blue, for when the accent can't be read.
+pub const DEFAULT_ACCENTS: [[u8; 3]; 7] = [
+    [153, 235, 255],
+    [76, 194, 255],
+    [0, 145, 248],
+    [0, 120, 212],
+    [0, 103, 192],
+    [0, 62, 146],
+    [0, 26, 104],
+];
+
+pub fn windows_colors() -> WindowsColors {
+    // Eight RGBx entries; the last one isn't a shade of the accent.
+    let mut b = [0u8; 32];
+    let mut size = b.len() as u32;
+    let res = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            windows::core::w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent"),
+            windows::core::w!("AccentPalette"),
+            RRF_RT_REG_BINARY,
+            None,
+            Some(b.as_mut_ptr() as *mut _),
+            Some(&mut size),
+        )
+    };
+    WindowsColors {
+        light: apps_use_light_theme(),
+        accents: if res.is_ok() && size >= 28 {
+            std::array::from_fn(|i| [b[i * 4], b[i * 4 + 1], b[i * 4 + 2]])
+        } else {
+            DEFAULT_ACCENTS
+        },
+    }
 }
 
 /// Whether Windows shows its Snap Layouts bar when you drag a window to the top: only on

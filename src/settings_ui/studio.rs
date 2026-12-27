@@ -1,6 +1,6 @@
 use super::*;
 use crate::config::Zone;
-use egui::{Align2, FontId, Rect, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Align2, FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 #[derive(Default)]
 pub(super) struct Studio {
@@ -89,6 +89,8 @@ fn preview(
     selected: &mut usize,
 ) {
     let (area, response) = ui.allocate_exact_size(vec2(ui.available_width(), 232.), Sense::click());
+    let area = px::snap_rect(ui.ctx(), area);
+    let line = px::hairline(ui.ctx());
     let paint = ui.painter_at(area);
     paint.rect_filled(area, 0., p.card);
     for i in (6..area.width() as i32).step_by(12) {
@@ -103,7 +105,7 @@ fn preview(
     paint.rect_stroke(
         screen.expand(4.),
         0.,
-        Stroke::new(1.5_f32, p.weak),
+        Stroke::new(line, p.weak),
         StrokeKind::Inside,
     );
     let rects = m.zone_rects(layout, settings);
@@ -132,6 +134,7 @@ fn preview(
         if !bounds.is_positive() {
             continue;
         }
+        let bounds = px::snap_rect(ui.ctx(), bounds);
         let active = i == *selected;
         let tint = if active {
             0.19
@@ -147,7 +150,7 @@ fn preview(
                 let a = bounds.left_top() + vec2(x as f32, 0.);
                 clipped.line_segment(
                     [a, a + vec2(-bounds.height(), bounds.height())],
-                    Stroke::new(1_f32, p.accent.gamma_multiply(0.13)),
+                    Stroke::new(line, p.accent.gamma_multiply(0.13)),
                 );
             }
         }
@@ -155,9 +158,9 @@ fn preview(
             bounds,
             0.,
             if active {
-                Stroke::new(2_f32, p.accent)
+                Stroke::new(2. * line, p.accent)
             } else {
-                Stroke::new(1_f32, p.weak)
+                Stroke::new(line, p.weak)
             },
             StrokeKind::Inside,
         );
@@ -216,17 +219,23 @@ fn fit_name(ui: &Ui, name: &str, width: f32, color: egui::Color32) -> std::sync:
 
 fn tile(ui: &mut Ui, p: Pal, l: &Layout, active: bool) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 55.), Sense::click());
+    let r = px::snap_rect(ui.ctx(), r);
     let paint = ui.painter_at(r);
     let fill = if active {
-        p.bg.lerp_to_gamma(p.accent, 0.15)
+        p.bg.lerp_to_gamma(p.accent, 0.16)
     } else if resp.hovered() {
         p.control
     } else {
         p.card
     };
     paint.rect_filled(r, 0., fill);
-    if active || resp.has_focus() {
-        paint.rect_stroke(r, 0., Stroke::new(1.5_f32, p.accent), StrokeKind::Inside);
+    if active {
+        let bar = vec2(px::snap_len(ui.ctx(), 3.), r.height());
+        paint.rect_filled(Rect::from_min_size(r.min, bar), 0., p.accent);
+    }
+    if resp.has_focus() {
+        let line = Stroke::new(px::hairline(ui.ctx()), p.text);
+        paint.rect_stroke(r, 0., line, StrokeKind::Inside);
     }
     let mini = Rect::from_min_size(pos2(r.left() + 10., r.center().y - 15.), vec2(50., 30.));
     for z in &l.zones {
@@ -270,8 +279,11 @@ impl SettingsApp {
         self.studio.confirm = None;
     }
 
+    /// The first section of the General page.
     pub(super) fn layouts(&mut self, ui: &mut Ui) {
-        let p = self.pal;
+        let p = self.theme.base;
+        let buttons = self.theme.buttons;
+        px::section(ui, p, "Layouts");
         let Some(m) = self
             .monitors
             .iter()
@@ -284,32 +296,8 @@ impl SettingsApp {
             return;
         };
         self.studio.display = m.key.clone();
-        ui.horizontal(|ui| {
-            px::heading(ui, "Layouts");
-            ui.with_layout(ULayout::right_to_left(Align::Center), |ui| {
-                if px::button(ui, p, "Edit zones").clicked() {
-                    if self.dirty() {
-                        self.save();
-                    }
-                    if !self.dirty() {
-                        crate::app::notify_main(crate::app::command::EDIT);
-                    }
-                }
-            });
-        });
-        ui.horizontal_wrapped(|ui| {
-            for monitor in &self.monitors {
-                if ui
-                    .selectable_label(monitor.key == m.key, &monitor.name)
-                    .clicked()
-                {
-                    self.studio.display = monitor.key.clone();
-                    self.studio.selected = 0;
-                    self.studio.confirm = None;
-                }
-            }
-        });
-        ui.add_space(6.);
+        px::card(ui, p, |ui| self.display_bar(ui, &m));
+        ui.add_space(4.);
         let active = self.edit.monitor_layouts.get(&m.key).copied();
         let width = ui.available_width();
         let side = (width * 0.325).max(208.);
@@ -318,14 +306,15 @@ impl SettingsApp {
                 ui.set_width(width - side - 16.);
                 if let Some(l) = self.edit.layouts.iter_mut().find(|l| Some(l.id) == active) {
                     ui.add(
-                        egui::Label::new(RichText::new(&l.name).font(px::title(24.))).truncate(),
+                        egui::Label::new(RichText::new(&l.name).font(px::title_font(24.)))
+                            .truncate(),
                     );
                     preview(ui, p, &m, l, &self.edit.settings, &mut self.studio.selected);
                     if let Some((x, min, max)) = cut(&l.zones, self.studio.selected) {
                         let mut percent = ((100. * x).round() as i32).clamp(min, max);
                         ui.horizontal(|ui| {
                             px::field_label(ui, p, "Column split", LABEL_W);
-                            if px::slider(ui, p, &mut percent, min, max, "%").changed() {
+                            if px::slider(ui, p, &mut percent, min..=max, 0, "%").changed() {
                                 move_cut(&mut l.zones, x, percent as f64 / 100.);
                             }
                         });
@@ -336,39 +325,38 @@ impl SettingsApp {
                 ui.horizontal(|ui| {
                     px::field_label(ui, p, "Zone gap", LABEL_W)
                         .on_hover_text("Applies to all displays at their own DPI.");
-                    px::slider(
-                        ui,
-                        p,
-                        &mut self.edit.settings.spacing,
-                        0,
-                        crate::config::MAX_SPACING,
-                        "px",
-                    );
+                    let spacing = &mut self.edit.settings.spacing;
+                    px::slider(ui, p, spacing, 0..=config::MAX_SPACING, 0, "px");
                 });
             });
             ui.add_space(8.);
             ui.vertical(|ui| {
                 ui.set_width(side);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Saved layouts").font(px::title(20.)));
-                    ui.menu_button("+ New", |ui| {
-                        for name in ["Focus", "Columns", "Halves", "Quarters"] {
-                            if ui.button(name).clicked() {
-                                let id = self
-                                    .edit
-                                    .next_layout_id()
-                                    .max(self.original.next_layout_id())
-                                    .max(self.saved.next_layout_id());
-                                self.edit.layouts.push(preset(id, name));
-                                self.assign(&m.key, id);
-                                ui.close();
+                    ui.label(
+                        RichText::new("Saved layouts")
+                            .font(px::title_font(20.))
+                            .color(p.weak),
+                    );
+                    ui.with_layout(ULayout::right_to_left(Align::Center), |ui| {
+                        px::combo_with(ui, p, "new_layout", "New", 84., |ui| {
+                            for name in ["Focus", "Columns", "Halves", "Quarters"] {
+                                if ui.selectable_label(false, name).clicked() {
+                                    let id = self
+                                        .edit
+                                        .next_layout_id()
+                                        .max(self.original.next_layout_id())
+                                        .max(self.saved.next_layout_id());
+                                    self.edit.layouts.push(preset(id, name));
+                                    self.assign(&m.key, id);
+                                }
                             }
-                        }
+                        });
                     });
                 });
                 egui::ScrollArea::vertical()
                     .id_salt("library")
-                    .max_height(316.)
+                    .max_height(300.)
                     .show(ui, |ui| {
                         let mut choice = None;
                         for l in &self.edit.layouts {
@@ -382,30 +370,35 @@ impl SettingsApp {
                     });
             });
         });
-        ui.add_space(8.);
-        if let Some(index) = self.edit.layouts.iter().position(|l| Some(l.id) == active) {
-            let count = self.edit.layouts.len();
-            let id = self.edit.layouts[index].id;
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Name");
+        ui.add_space(4.);
+        let Some(index) = self.edit.layouts.iter().position(|l| Some(l.id) == active) else {
+            return;
+        };
+        let count = self.edit.layouts.len();
+        let id = self.edit.layouts[index].id;
+        px::card(ui, p, |ui| {
+            ui.horizontal(|ui| {
+                px::field_label(ui, p, "Name", 44.);
                 ui.push_id(id, |ui| {
                     px::text_field(ui, p, &mut self.edit.layouts[index].name, 195.)
                 });
-                if ui.add_enabled(index > 0, egui::Button::new("Up")).clicked() {
+                let button = |ui: &mut Ui, enabled: bool, text: &str| {
+                    ui.add_enabled_ui(enabled, |ui| px::button(ui, buttons, text))
+                        .inner
+                        .clicked()
+                };
+                if button(ui, index > 0, "Up") {
                     self.edit.layouts.swap(index, index - 1);
                 }
-                if ui
-                    .add_enabled(index + 1 < count, egui::Button::new("Down"))
-                    .clicked()
-                {
+                if button(ui, index + 1 < count, "Down") {
                     self.edit.layouts.swap(index, index + 1);
                 }
                 if self.studio.confirm == Some(id) {
-                    if ui
-                        .button(RichText::new("Confirm delete").color(p.error))
-                        .clicked()
-                        && count > 1
-                    {
+                    let danger = Pal {
+                        text: p.error,
+                        ..buttons
+                    };
+                    if px::button(ui, danger, "Confirm delete").clicked() && count > 1 {
                         self.edit.layouts.remove(index);
                         let fallback = self.edit.layouts[0].id;
                         for value in self.edit.monitor_layouts.values_mut() {
@@ -415,23 +408,50 @@ impl SettingsApp {
                         }
                         self.studio.confirm = None;
                     }
-                    if ui.button("Cancel").clicked() {
+                    if button(ui, true, "Cancel") {
                         self.studio.confirm = None;
                     }
-                } else if ui
-                    .add_enabled(count > 1, egui::Button::new("Delete"))
-                    .clicked()
-                {
+                } else if button(ui, count > 1, "Delete") {
                     self.studio.confirm = Some(id);
                 }
             });
+        });
+    }
+
+    /// Which display is being edited, plus the actions for it.
+    fn display_bar(&mut self, ui: &mut Ui, m: &Monitor) {
+        let p = self.theme.base;
+        let buttons = self.theme.buttons;
+        ui.horizontal(|ui| {
+            px::field_label(ui, p, "Display", 60.);
+            let mut key = m.key.clone();
+            let options: Vec<(String, &str)> = self
+                .monitors
+                .iter()
+                .map(|m| (m.key.clone(), m.name.as_str()))
+                .collect();
+            if px::combo(ui, p, "display", &mut key, &options, COMBO_W).changed() {
+                self.studio.display = key;
+                self.studio.selected = 0;
+                self.studio.confirm = None;
+            }
+            ui.with_layout(ULayout::right_to_left(Align::Center), |ui| {
+                if px::button(ui, buttons, "Edit zones").clicked() {
+                    if self.dirty() {
+                        self.save();
+                    }
+                    if !self.dirty() {
+                        crate::app::notify_main(crate::app::command::EDIT);
+                    }
+                }
+            });
+        });
+        if self.monitors.len() < 2 {
+            return;
         }
         ui.horizontal_wrapped(|ui| {
-            for other in &self.monitors {
-                if other.key == m.key {
-                    continue;
-                }
-                if ui.button(format!("Swap with {}", other.name)).clicked()
+            for other in self.monitors.iter().filter(|other| other.key != m.key) {
+                if px::button(ui, buttons, &format!("Swap with {}", other.name)).clicked()
                     && self.edit.swap_layouts(&m.key, &other.key)
                 {
                     self.changed_monitors
@@ -442,6 +462,7 @@ impl SettingsApp {
         });
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

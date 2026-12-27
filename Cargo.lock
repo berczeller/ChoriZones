@@ -239,6 +239,7 @@ name = "chorizones"
 version = "0.4.0"
 dependencies = [
  "eframe",
+ "pixel-ui",
  "png 0.17.16",
  "raw-window-handle",
  "serde",
@@ -1562,6 +1563,14 @@ name = "pin-project-lite"
 version = "0.2.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+
+[[package]]
+name = "pixel-ui"
+version = "0.2.0"
+source = "git+https://github.com/berczeller/pixel-ui?tag=0.2.0#550b0c80e5990d5a108cbe7c0d07840bea137f6d"
+dependencies = [
+ "egui",
+]
 
 [[package]]
 name = "pkg-config"
